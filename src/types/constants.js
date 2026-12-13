@@ -21,6 +21,7 @@ export const POOL_VIEWS = /** @type {const} */ (['half', 'full']);
 export const POOL_ORIENTATIONS = /** @type {const} */ (['horizontal', 'vertical']);
 export const TOKEN_LABEL_MODES = /** @type {const} */ (['positional', 'cap_roster', 'ox']);
 export const NUMBERING_SYSTEMS = /** @type {const} */ (['european', 'american']);
+export const NUMBERING_LAYOUTS = /** @type {const} */ (['6v6', '6v5']);
 export const APP_MODES = /** @type {const} */ (['poolside', 'classroom']);
 export const THEME_MODES = /** @type {const} */ (['dark', 'daylight']);
 
@@ -99,43 +100,108 @@ export const EUROPEAN_GUIDE_COORDS = [
   { pos: 6, name: '6 Center (2M)', x: 50, y: 9 }
 ];
 
+export const EUROPEAN_6V5_GUIDE_COORDS = [
+  { pos: 1, name: '1 Wing (RW)', x: 88, y: 8.2 },
+  { pos: 2, name: '2 Post (RP)', x: 62, y: 8.5 },
+  { pos: 3, name: '3 Post (LP)', x: 38, y: 8.5 },
+  { pos: 4, name: '4 Wing (LW)', x: 12, y: 8.2 },
+  { pos: 5, name: '5 Out (OL)', x: 31, y: 22.5 },
+  { pos: 6, name: '6 Out (OR)', x: 69, y: 22.5 }
+];
+
+export const AMERICAN_6V5_GUIDE_COORDS = [
+  { pos: 1, name: '1 Wing (LW)', x: 12, y: 8.2 },
+  { pos: 2, name: '2 Post (LP)', x: 38, y: 8.5 },
+  { pos: 3, name: '3 Post (RP)', x: 62, y: 8.5 },
+  { pos: 4, name: '4 Wing (RW)', x: 88, y: 8.2 },
+  { pos: 5, name: '5 Out (OR)', x: 69, y: 22.5 },
+  { pos: 6, name: '6 Out (OL)', x: 31, y: 22.5 }
+];
+
 const EU_PERIMETER_MAP = { 1: 5, 2: 4, 3: 3, 4: 2, 5: 1, 6: 6, 0: 0 };
+const EU_6V5_MAP = { 1: 4, 2: 5, 3: 3, 4: 6, 5: 1, 6: 2, 0: 0 };
+const US_6V5_MAP = { 1: 1, 2: 6, 3: 2, 4: 5, 5: 4, 6: 3, 0: 0 };
 
 /**
- * Maps canonical positionNumber (0=GK, 1=LW, 2=LF, 3=Point, 4=RF, 5=RW, 6=Center)
- * to the display position in European (1 on Right Wing) or American (1 on Left Wing) numbering.
+ * Maps canonical positionNumber (0=GK, 1=LW, 2=LF/OL, 3=Point/LP, 4=RF/OR, 5=RW, 6=Center/RP)
+ * to the display position for the active numbering system (European/American) and layout (6v6/6v5).
  * @param {number} canonicalPos
  * @param {'european'|'american'} [numberingSystem='european']
+ * @param {'6v6'|'6v5'} [numberingLayout='6v6']
  * @returns {number}
  */
-export function mapPositionNumber(canonicalPos, numberingSystem = 'european') {
+export function mapPositionNumber(
+  canonicalPos,
+  numberingSystem = 'european',
+  numberingLayout = '6v6'
+) {
   const n = Number(canonicalPos);
   if (!Number.isFinite(n)) return 0;
+  if (numberingLayout === '6v5') {
+    const table = numberingSystem === 'american' ? US_6V5_MAP : EU_6V5_MAP;
+    return table[n] ?? n;
+  }
   if (numberingSystem === 'american') return n;
   return EU_PERIMETER_MAP[n] ?? n;
 }
 
 /**
- * Returns 1-6 positional watermark guide coordinates for the active numbering system.
+ * Returns 1-6 positional watermark guide coordinates for the active numbering system and layout.
  * @param {'european'|'american'} [numberingSystem='european']
+ * @param {'6v6'|'6v5'} [numberingLayout='6v6']
  */
-export function getPositionalGuides(numberingSystem = 'european') {
+export function getPositionalGuides(numberingSystem = 'european', numberingLayout = '6v6') {
+  if (numberingLayout === '6v5') {
+    return numberingSystem === 'american' ? AMERICAN_6V5_GUIDE_COORDS : EUROPEAN_6V5_GUIDE_COORDS;
+  }
   return numberingSystem === 'american' ? POSITIONAL_GUIDE_COORDS : EUROPEAN_GUIDE_COORDS;
 }
 
 /**
- * Returns concise role descriptor for a canonical position under the active numbering system.
+ * Returns concise role descriptor for a canonical position under the active numbering system and layout.
  * @param {number} canonicalPos
  * @param {'european'|'american'} [numberingSystem='european']
+ * @param {'6v6'|'6v5'} [numberingLayout='6v6']
  * @returns {string}
  */
-export function getPositionRoleShort(canonicalPos, numberingSystem = 'european') {
-  const pos = mapPositionNumber(canonicalPos, numberingSystem);
+export function getPositionRoleShort(
+  canonicalPos,
+  numberingSystem = 'european',
+  numberingLayout = '6v6'
+) {
+  const pos = mapPositionNumber(canonicalPos, numberingSystem, numberingLayout);
   if (pos === 0) return 'GK';
+  if (numberingLayout === '6v5') {
+    if (numberingSystem === 'american') {
+      return { 1: '1 LW', 2: '2 LP', 3: '3 RP', 4: '4 RW', 5: '5 OR', 6: '6 OL' }[pos] || `P${pos}`;
+    }
+    return { 1: '1 RW', 2: '2 RP', 3: '3 LP', 4: '4 LW', 5: '5 OL', 6: '6 OR' }[pos] || `P${pos}`;
+  }
   if (numberingSystem === 'american') {
     return { 1: '1 LW', 2: '2 LF', 3: '3 Pt', 4: '4 RF', 5: '5 RW', 6: '6 2M' }[pos] || `P${pos}`;
   }
   return { 1: '1 RW', 2: '2 RF', 3: '3 Pt', 4: '4 LF', 5: '5 LW', 6: '6 2M' }[pos] || `P${pos}`;
+}
+
+/**
+ * Resolves whether a play uses the dedicated 6v5 (4-2 man-up) positional numbering or standard 6v6 numbering.
+ * @param {object|null|undefined} play
+ * @returns {'6v6'|'6v5'}
+ */
+export function inferPlayNumberingLayout(play) {
+  if (play?.numberingLayout === '6v5' || play?.numberingLayout === '6v6') {
+    return play.numberingLayout;
+  }
+  if (play?.id === 'play-6v5-4-2-backdoor' || play?.id === 'play-5v6-shot-block-outlet') {
+    return '6v5';
+  }
+  if (Array.isArray(play?.tags) && play.tags.includes('4-2')) {
+    return '6v5';
+  }
+  if (/4-2/i.test(`${play?.title || ''} ${play?.situation || ''}`)) {
+    return '6v5';
+  }
+  return '6v6';
 }
 
 const ICONS = {

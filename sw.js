@@ -1,4 +1,4 @@
-const CACHE_NAME = 'aquatactics-wp-v4';
+const CACHE_NAME = 'aquatactics-wp-v5';
 const ASSETS = [
   './',
   './index.html',

@@ -114,6 +114,7 @@ export const FORMATION_PRESETS = [
     name: '6v6 Umbrella (3-3 / Arc)',
     shortLabel: '6v6',
     situation: '6v6 Even Strength',
+    numberingLayout: '6v6',
     recommendedView: 'half',
     description:
       'Standard 6v6 front-court umbrella around the 2m center: wings along 2.5m, flats outside 6m, point at 8.5m.',
@@ -154,6 +155,7 @@ export const FORMATION_PRESETS = [
     name: '6v5 Man-Up (4-2 Overload)',
     shortLabel: '6v5 4-2',
     situation: '6v5 Power Play',
+    numberingLayout: '6v5',
     recommendedView: 'half',
     description:
       'Classic 4-2 extra-man formation with two posts outside the goalposts near 2m, two wide wings, and two 5.5m shooters.',
@@ -194,6 +196,7 @@ export const FORMATION_PRESETS = [
     name: '6v5 Man-Up (3-3 Umbrella)',
     shortLabel: '6v5 3-3',
     situation: '6v5 Power Play',
+    numberingLayout: '6v6',
     recommendedView: 'half',
     description:
       'Wide 3-3 extra-man alignment stretching the 5-player defensive shell horizontally for quick perimeter swings and slot finishes.',
@@ -234,6 +237,7 @@ export const FORMATION_PRESETS = [
     name: '5v6 Man-Down (2-3 M-Drop Box)',
     shortLabel: '5v6',
     situation: '5v6 Penalty Kill',
+    numberingLayout: '6v5',
     recommendedView: 'half',
     description:
       'Compact 5-player penalty-kill shell protecting the posts and middle slot while funneling low-percentage perimeter shots to the goalkeeper.',
@@ -274,6 +278,7 @@ export const FORMATION_PRESETS = [
     name: 'Full-Pool Counter-Attack (3-Lane Break)',
     shortLabel: 'Counter',
     situation: 'Counter-Attack',
+    numberingLayout: '6v6',
     recommendedView: 'full',
     description:
       'Full-pool 3-lane transition sprint out of the defensive zone with a middle rim-runner and wide sideline lanes for GK outlet.',
@@ -314,6 +319,7 @@ export const FORMATION_PRESETS = [
     name: 'Press-Break & GK Clear Drill',
     shortLabel: 'Clear',
     situation: 'Press-Break Drill',
+    numberingLayout: '6v6',
     recommendedView: 'full',
     description:
       'Full-pool press-break against high denial: V-cuts at the 6m flats and wall releases give the GK safe outlets past halfway.',

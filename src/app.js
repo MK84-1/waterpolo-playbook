@@ -1,3 +1,4 @@
+import { inferPlayNumberingLayout } from './types/constants.js';
 import { DEFAULT_ROSTERS, FORMATION_PRESETS } from './data/formations.js';
 import { STARTER_PLAYS } from './data/starterPlays.js';
 import { createPoolCanvas } from './components/poolCanvas.js';
@@ -165,6 +166,7 @@ function getRenderStateSnapshot() {
   const prevPhase = safeIdx > 0 ? phases[safeIdx - 1] : null;
   const nextPhase = safeIdx < phases.length - 1 ? phases[safeIdx + 1] : (state.loopPlayback ? phases[0] : null);
   const { fromPhase: movementFromPhase, toPhase: movementToPhase } = getStepPair(activePlay, safeIdx);
+  const numberingLayout = inferPlayNumberingLayout(activePlay);
 
   let stepMovementCount = 0;
   if (phases.length > 1 && movementFromPhase && movementToPhase) {
@@ -173,7 +175,8 @@ function getRenderStateSnapshot() {
       movementToPhase,
       state.rosters,
       state.labelMode,
-      state.numberingSystem
+      state.numberingSystem,
+      numberingLayout
     );
     stepMovementCount = extracted.tokenMovements.length + (extracted.ballMovement ? 1 : 0);
   }
@@ -195,6 +198,7 @@ function getRenderStateSnapshot() {
     movementFromPhase,
     movementToPhase,
     stepMovementCount,
+    numberingLayout,
     interpolatedTokens,
     interpolatedBall
   };
@@ -364,20 +368,29 @@ const actions = {
   onPrintPlay() {
     const play = getActivePlay();
     if (!play) return;
-    const res = openPrintablePlaySheet(play, state.rosters, state.numberingSystem);
+    const res = openPrintablePlaySheet(
+      play,
+      state.rosters,
+      state.numberingSystem,
+      inferPlayNumberingLayout(play)
+    );
     if (res && !res.ok) {
-      showToast(res.message || 'Pop-up blocked: allow pop-ups to print the play sheet.');
+      showToast(res.message || 'Pop-up blocked: allow popups to print the play sheet.');
     }
   },
 
   onSaveNewPlay(title, category, situation) {
     const current = getActivePlay();
     const clonedPhases = current ? cloneData(current.phases) : [FORMATION_PRESETS[0].createPhase(state.rosters)];
+    const inheritedLayout = current
+      ? inferPlayNumberingLayout(current)
+      : (category === '6v5 Man-Up' || category === '5v6 Man-Down' ? '6v5' : '6v6');
     const newPlay = {
       id: uid('play'),
       title: title.trim(),
       category: category || '6v6 Offense',
       situation: situation || category || '6v6',
+      numberingLayout: inheritedLayout,
       defaultView: state.view,
       defaultOrientation: state.orientation,
       pinnedToQuickDeck: true,
@@ -585,6 +598,22 @@ const actions = {
     renderAll();
   },
 
+  onSetNumberingLayout(layout) {
+    const play = getActivePlay();
+    if (!play) return;
+    const nextLayout = layout === '6v5' ? '6v5' : '6v6';
+    play.numberingLayout = nextLayout;
+    play.updatedAt = new Date().toISOString();
+    state.isDirty = true;
+    persistAllPlays();
+    showToast(
+      nextLayout === '6v5'
+        ? 'Numbering layout set to 6v5 Man-Up (1–4 front, 5–6 outside).'
+        : 'Numbering layout set to 6v6 Umbrella (1–5 perimeter, 6 center).'
+    );
+    renderAll();
+  },
+
   onRenameActivePlay(title) {
     const play = getActivePlay();
     if (!play) return;
@@ -647,6 +676,7 @@ const actions = {
               ? 'Drills'
               : '6v6 Offense',
       situation: preset.situation,
+      numberingLayout: preset.numberingLayout || '6v6',
       defaultView: preset.recommendedView || 'half',
       defaultOrientation: state.orientation,
       pinnedToQuickDeck: false,

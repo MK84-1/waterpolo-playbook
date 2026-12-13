@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
   APP_MODES,
   DRAWING_TOOLS,
+  NUMBERING_LAYOUTS,
   NUMBERING_SYSTEMS,
   PLAY_CATEGORIES,
   POOL_ORIENTATIONS,
@@ -13,6 +14,7 @@ import {
   getIconSvg,
   getPositionRoleShort,
   getPositionalGuides,
+  inferPlayNumberingLayout,
   mapPositionNumber
 } from '../src/types/constants.js';
 import { DEFAULT_ROSTERS, FORMATION_PRESETS } from '../src/data/formations.js';
@@ -33,11 +35,12 @@ import {
   parsePlaybookJson
 } from '../src/utils/storage.js';
 
-test('Constants, numbering mapping, and icon SVG helpers provide valid definitions', () => {
+test('Constants, numbering mapping (6v6 & 6v5), and icon SVG helpers provide valid definitions', () => {
   assert.deepEqual([...POOL_VIEWS], ['half', 'full']);
   assert.deepEqual([...POOL_ORIENTATIONS], ['horizontal', 'vertical']);
   assert.deepEqual([...TOKEN_LABEL_MODES], ['positional', 'cap_roster', 'ox']);
   assert.deepEqual([...NUMBERING_SYSTEMS], ['european', 'american']);
+  assert.deepEqual([...NUMBERING_LAYOUTS], ['6v6', '6v5']);
   assert.deepEqual([...APP_MODES], ['poolside', 'classroom']);
   assert.ok(DRAWING_TOOLS.includes('telestrator'));
   assert.ok(DRAWING_TOOLS.includes('laser'));
@@ -45,25 +48,63 @@ test('Constants, numbering mapping, and icon SVG helpers provide valid definitio
   assert.ok(Math.abs(WORLD_AQUATICS_Y.HALFWAY - 50) < 0.01);
   assert.ok(getIconSvg('play').includes('<svg'));
 
-  // European flips 1<->5 and 2<->4, preserves Point (3), Center (6), and GK (0)
-  assert.equal(mapPositionNumber(1, 'european'), 5);
-  assert.equal(mapPositionNumber(5, 'european'), 1);
-  assert.equal(mapPositionNumber(2, 'european'), 4);
-  assert.equal(mapPositionNumber(4, 'european'), 2);
-  assert.equal(mapPositionNumber(3, 'european'), 3);
-  assert.equal(mapPositionNumber(6, 'european'), 6);
-  assert.equal(mapPositionNumber(0, 'european'), 0);
-  assert.equal(mapPositionNumber(1, 'american'), 1);
-  assert.equal(getPositionRoleShort(1, 'european'), '5 LW');
-  assert.equal(getPositionRoleShort(5, 'european'), '1 RW');
-  assert.equal(getPositionRoleShort(0, 'european'), 'GK');
+  // European 6v6 flips 1<->5 and 2<->4, preserves Point (3), Center (6), and GK (0)
+  assert.equal(mapPositionNumber(1, 'european', '6v6'), 5);
+  assert.equal(mapPositionNumber(5, 'european', '6v6'), 1);
+  assert.equal(mapPositionNumber(2, 'european', '6v6'), 4);
+  assert.equal(mapPositionNumber(4, 'european', '6v6'), 2);
+  assert.equal(mapPositionNumber(3, 'european', '6v6'), 3);
+  assert.equal(mapPositionNumber(6, 'european', '6v6'), 6);
+  assert.equal(mapPositionNumber(0, 'european', '6v6'), 0);
+  assert.equal(mapPositionNumber(1, 'american', '6v6'), 1);
+  assert.equal(getPositionRoleShort(1, 'european', '6v6'), '5 LW');
+  assert.equal(getPositionRoleShort(5, 'european', '6v6'), '1 RW');
+  assert.equal(getPositionRoleShort(0, 'european', '6v6'), 'GK');
 
-  const euGuides = getPositionalGuides('european');
-  const usGuides = getPositionalGuides('american');
+  // European 6v5 (4-2): 1..4 across front line (RW -> LW), 5 Outside Left, 6 Outside Right
+  assert.equal(mapPositionNumber(5, 'european', '6v5'), 1);
+  assert.equal(mapPositionNumber(6, 'european', '6v5'), 2);
+  assert.equal(mapPositionNumber(3, 'european', '6v5'), 3);
+  assert.equal(mapPositionNumber(1, 'european', '6v5'), 4);
+  assert.equal(mapPositionNumber(2, 'european', '6v5'), 5);
+  assert.equal(mapPositionNumber(4, 'european', '6v5'), 6);
+  assert.equal(mapPositionNumber(0, 'european', '6v5'), 0);
+  assert.equal(getPositionRoleShort(5, 'european', '6v5'), '1 RW');
+  assert.equal(getPositionRoleShort(6, 'european', '6v5'), '2 RP');
+  assert.equal(getPositionRoleShort(3, 'european', '6v5'), '3 LP');
+  assert.equal(getPositionRoleShort(1, 'european', '6v5'), '4 LW');
+  assert.equal(getPositionRoleShort(2, 'european', '6v5'), '5 OL');
+  assert.equal(getPositionRoleShort(4, 'european', '6v5'), '6 OR');
+
+  // American 6v5 (4-2): 1..4 across front line (LW -> RW), 5 Outside Right, 6 Outside Left
+  assert.equal(mapPositionNumber(1, 'american', '6v5'), 1);
+  assert.equal(mapPositionNumber(3, 'american', '6v5'), 2);
+  assert.equal(mapPositionNumber(6, 'american', '6v5'), 3);
+  assert.equal(mapPositionNumber(5, 'american', '6v5'), 4);
+  assert.equal(mapPositionNumber(4, 'american', '6v5'), 5);
+  assert.equal(mapPositionNumber(2, 'american', '6v5'), 6);
+  assert.equal(mapPositionNumber(0, 'american', '6v5'), 0);
+
+  const euGuides = getPositionalGuides('european', '6v6');
+  const usGuides = getPositionalGuides('american', '6v6');
   assert.ok(euGuides.find((g) => g.pos === 1).x > 50, 'EU #1 should sit on Right Wing');
   assert.ok(euGuides.find((g) => g.pos === 5).x < 50, 'EU #5 should sit on Left Wing');
   assert.ok(usGuides.find((g) => g.pos === 1).x < 50, 'US #1 should sit on Left Wing');
   assert.ok(usGuides.find((g) => g.pos === 5).x > 50, 'US #5 should sit on Right Wing');
+
+  const eu6v5Guides = getPositionalGuides('european', '6v5');
+  assert.ok(eu6v5Guides.find((g) => g.pos === 1).x > 80 && eu6v5Guides.find((g) => g.pos === 1).y < 12);
+  assert.ok(eu6v5Guides.find((g) => g.pos === 2).x > 50 && eu6v5Guides.find((g) => g.pos === 2).y < 12);
+  assert.ok(eu6v5Guides.find((g) => g.pos === 3).x < 50 && eu6v5Guides.find((g) => g.pos === 3).y < 12);
+  assert.ok(eu6v5Guides.find((g) => g.pos === 4).x < 20 && eu6v5Guides.find((g) => g.pos === 4).y < 12);
+  assert.ok(eu6v5Guides.find((g) => g.pos === 5).x < 50 && eu6v5Guides.find((g) => g.pos === 5).y > 18);
+  assert.ok(eu6v5Guides.find((g) => g.pos === 6).x > 50 && eu6v5Guides.find((g) => g.pos === 6).y > 18);
+
+  // Starter play layout inference
+  assert.equal(inferPlayNumberingLayout(STARTER_PLAYS[0]), '6v5');
+  assert.equal(inferPlayNumberingLayout(STARTER_PLAYS[1]), '6v6');
+  assert.equal(inferPlayNumberingLayout(STARTER_PLAYS[2]), '6v6');
+  assert.equal(inferPlayNumberingLayout(STARTER_PLAYS[3]), '6v5');
 });
 
 test('All 6 formation presets create valid Water Polo phases', () => {
@@ -186,7 +227,7 @@ test('Drawing SVG builders and EU/US token label formatting (including O/X subsc
   const blueWing = { team: 'blue', isGoalie: false, positionNumber: 1, capNumber: 2, name: 'Defender' };
   const whiteGk = { team: 'white', isGoalie: true, positionNumber: 0, capNumber: 1, name: 'Vogel' };
 
-  // Default European system (pos 4 -> 2 Right Flat; pos 1 -> 5 Left Wing)
+  // Default European 6v6 system (pos 4 -> 2 Right Flat; pos 1 -> 5 Left Wing)
   assert.deepEqual(formatTokenLabel(sampleTok, 'positional', DEFAULT_ROSTERS), {
     primary: '2',
     subscript: '',
@@ -213,7 +254,7 @@ test('Drawing SVG builders and EU/US token label formatting (including O/X subsc
     secondary: ''
   });
 
-  // Explicit American system
+  // Explicit American 6v6 system
   assert.deepEqual(formatTokenLabel(sampleTok, 'positional', DEFAULT_ROSTERS, 'american'), {
     primary: '4',
     subscript: '',
@@ -224,9 +265,54 @@ test('Drawing SVG builders and EU/US token label formatting (including O/X subsc
     subscript: '4',
     secondary: ''
   });
+
+  // Dedicated 6v5 (4-2 Extra-Man) EU numbering:
+  // 1 RW (pos 5), 2 RP (pos 6), 3 LP (pos 3), 4 LW (pos 1), 5 OL (pos 2), 6 OR (pos 4)
+  assert.deepEqual(
+    formatTokenLabel({ team: 'white', isGoalie: false, positionNumber: 5 }, 'ox', DEFAULT_ROSTERS, 'european', '6v5'),
+    { primary: 'O', subscript: '1', secondary: '' }
+  );
+  assert.deepEqual(
+    formatTokenLabel({ team: 'white', isGoalie: false, positionNumber: 6 }, 'ox', DEFAULT_ROSTERS, 'european', '6v5'),
+    { primary: 'O', subscript: '2', secondary: '' }
+  );
+  assert.deepEqual(
+    formatTokenLabel({ team: 'white', isGoalie: false, positionNumber: 3 }, 'ox', DEFAULT_ROSTERS, 'european', '6v5'),
+    { primary: 'O', subscript: '3', secondary: '' }
+  );
+  assert.deepEqual(
+    formatTokenLabel({ team: 'white', isGoalie: false, positionNumber: 1 }, 'ox', DEFAULT_ROSTERS, 'european', '6v5'),
+    { primary: 'O', subscript: '4', secondary: '' }
+  );
+  assert.deepEqual(
+    formatTokenLabel({ team: 'white', isGoalie: false, positionNumber: 2 }, 'ox', DEFAULT_ROSTERS, 'european', '6v5'),
+    { primary: 'O', subscript: '5', secondary: '' }
+  );
+  assert.deepEqual(
+    formatTokenLabel({ team: 'white', isGoalie: false, positionNumber: 4 }, 'ox', DEFAULT_ROSTERS, 'european', '6v5'),
+    { primary: 'O', subscript: '6', secondary: '' }
+  );
+
+  // Explicit American 6v5: pos 4 (OR) -> 5, pos 2 (OL) -> 6
+  assert.deepEqual(
+    formatTokenLabel(sampleTok, 'positional', DEFAULT_ROSTERS, 'american', '6v5'),
+    { primary: '5', subscript: '', secondary: '' }
+  );
+
+  // Extract step movements honors 6v5 layout descriptions
+  const p6v5Moves = extractStepMovements(
+    STARTER_PLAYS[0].phases[0],
+    STARTER_PLAYS[0].phases[1],
+    DEFAULT_ROSTERS,
+    'ox',
+    'european',
+    '6v5'
+  );
+  assert.ok(p6v5Moves.ballMovement.label.includes('O5 (5 OL)'));
+  assert.ok(p6v5Moves.ballMovement.label.includes('O6 (6 OR)'));
 });
 
-test('Storage JSON export/import round-trips prefs/timings and printable sheet renders SVG storyboard', () => {
+test('Storage JSON export/import round-trips prefs/timings/layout and printable sheet renders SVG storyboard', () => {
   assert.equal(loadPrefs().numberingSystem, 'european');
 
   const json = exportPlaybookJson(STARTER_PLAYS, DEFAULT_ROSTERS);
@@ -234,14 +320,19 @@ test('Storage JSON export/import round-trips prefs/timings and printable sheet r
   assert.equal(parsed.ok, true);
   assert.equal(parsed.plays.length, STARTER_PLAYS.length);
   assert.equal(parsed.rosters.white.length, 7);
+  assert.equal(parsed.plays[0].numberingLayout, '6v5');
+  assert.equal(parsed.plays[2].numberingLayout, '6v6');
   assert.ok(parsed.plays[0].phases[1].movementTimings, 'movementTimings should survive JSON round-trip');
 
   const htmlEu = buildPrintablePlaySheetHtml(STARTER_PLAYS[0], DEFAULT_ROSTERS, 'european');
   assert.ok(htmlEu.includes('<svg'));
-  assert.ok(htmlEu.includes('EU 1–6'));
+  assert.ok(htmlEu.includes('EU 6v5 (4-2)'));
   assert.ok(htmlEu.includes('6v5 Man-Up: 4-2 Overload &amp; Backdoor Post Pass'));
 
   const htmlUs = buildPrintablePlaySheetHtml(STARTER_PLAYS[0], DEFAULT_ROSTERS, 'american');
-  assert.ok(htmlUs.includes('US 1–6'));
+  assert.ok(htmlUs.includes('US 6v5 (4-2)'));
+
+  const html6v6 = buildPrintablePlaySheetHtml(STARTER_PLAYS[2], DEFAULT_ROSTERS, 'european');
+  assert.ok(html6v6.includes('EU 6v6'));
 });
 

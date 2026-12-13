@@ -39,6 +39,8 @@ function ensureToolDockEvents(el) {
       actions.onSetView?.(btn.dataset.view);
     } else if (action === 'set-numbering') {
       actions.onSetNumberingSystem?.(btn.dataset.system);
+    } else if (action === 'set-numbering-layout') {
+      actions.onSetNumberingLayout?.(btn.dataset.layout);
     } else if (action === 'toggle-orientation') {
       actions.onToggleOrientation?.();
     } else if (action === 'toggle-guides') {
@@ -73,6 +75,7 @@ export function renderToolDock(el, state, actions) {
   const view = state?.view === 'full' ? 'full' : 'half';
   const orientation = state?.orientation === 'vertical' ? 'vertical' : 'horizontal';
   const numberingSystem = state?.numberingSystem === 'american' ? 'american' : 'european';
+  const numberingLayout = state?.numberingLayout === '6v5' ? '6v5' : '6v6';
   const showGuides = Boolean(state?.showGuides);
   const showGhostTrails = Boolean(state?.showGhostTrails);
   const labelMode = state?.labelMode || 'positional';
@@ -87,6 +90,7 @@ export function renderToolDock(el, state, actions) {
     view,
     orientation,
     numberingSystem,
+    numberingLayout,
     showGuides,
     showGhostTrails,
     labelMode,
@@ -282,6 +286,29 @@ export function renderToolDock(el, state, actions) {
               title="American Numbering: 1 on Left Wing → 5 on Right Wing"
             >
               <span>US 1-6</span>
+            </button>
+          </div>
+
+          <div class="segmented-control view-segmented" role="group" aria-label="Position Layout Numbering">
+            <button
+              type="button"
+              class="seg-btn ${numberingLayout === '6v6' ? 'is-active' : ''}"
+              data-action="set-numbering-layout"
+              data-layout="6v6"
+              aria-pressed="${numberingLayout === '6v6'}"
+              title="6v6 Umbrella Numbering: 1–5 Perimeter + 6 Center"
+            >
+              <span>6v6 Pos</span>
+            </button>
+            <button
+              type="button"
+              class="seg-btn ${numberingLayout === '6v5' ? 'is-active' : ''}"
+              data-action="set-numbering-layout"
+              data-layout="6v5"
+              aria-pressed="${numberingLayout === '6v5'}"
+              title="6v5 Man-Up (4-2): 1–4 Front Line (1 RW → 4 LW), 5 Outside Left, 6 Outside Right"
+            >
+              <span>6v5 Pos</span>
             </button>
           </div>
         </div>

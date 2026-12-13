@@ -120,6 +120,7 @@ export const STARTER_PLAYS = [
       title: '6v5 Man-Up: 4-2 Overload & Backdoor Post Pass',
       category: '6v5 Man-Up',
       situation: '6v5 Power Play',
+      numberingLayout: '6v5',
       defaultView: 'half',
       defaultOrientation: 'vertical',
       pinnedToQuickDeck: true,
@@ -133,7 +134,7 @@ export const STARTER_PLAYS = [
           name: '1. Left-Flat Threat & Box Set',
           durationMs: 2200,
           coachingCues:
-            'Ball starts at #2 Left Flat (5.5m). Pump-fake toward the left post to freeze B1 and B2 before snapping a crisp dry pass across the top to LH #4.',
+            'Ball starts at #5 Outside Left (5.5m). Pump-fake toward the left post to freeze the near defenders before snapping a crisp dry pass across the top to LH #6 Outside Right.',
           tokens: p1Tokens,
           ball: buildBallForHolder(p1Tokens, 'white-2'),
           drawings: [
@@ -147,7 +148,7 @@ export const STARTER_PLAYS = [
           name: '2. Right-Side Swing & Overload',
           durationMs: 2200,
           coachingCues:
-            'LH #4 receives ready to shoot, forcing B3 to step out to 5.5m and B5 to slide across. Immediately feed LH #5 on the right wing while #1 hugs the weak goal line.',
+            'LH #6 receives ready to shoot, forcing the top blockers to step out and slide across. Immediately feed LH #1 on the right wing while #4 hugs the weak left wing.',
           tokens: p2Tokens,
           ball: buildBallForHolder(p2Tokens, 'white-4'),
           movementTimings: {
@@ -169,7 +170,7 @@ export const STARTER_PLAYS = [
           name: '3. Wing Overload & Post Seal',
           durationMs: 2200,
           coachingCues:
-            'B4 lunges toward #5 Wing and B1 gets stretched toward #1 Wing. #6 seals B5 inside the 3m lane so #3 slips untouched into the open backdoor pocket.',
+            'Defenders lunge toward #1 Right Wing and stretch toward #4 Left Wing. #2 Right Post seals inside the 3m lane so #3 Left Post slips untouched into the open backdoor pocket.',
           tokens: p3Tokens,
           ball: buildBallForHolder(p3Tokens, 'white-5'),
           movementTimings: {
@@ -191,7 +192,7 @@ export const STARTER_PLAYS = [
           name: '4. Cross-Cage Skip & Finish',
           durationMs: 2400,
           coachingCues:
-            'Skip pass lands on the dry hand of #3 Post inside the left goalpost. Elevate immediately for a quick wrist-flick finish before the GK finishes sliding across.',
+            'Skip pass lands on the dry hand of #3 Left Post inside the left goalpost. Elevate immediately for a quick wrist-flick finish before the GK finishes sliding across.',
           tokens: p4Tokens,
           ball: buildBallForHolder(p4Tokens, 'white-3'),
           movementTimings: {
@@ -303,6 +304,7 @@ export const STARTER_PLAYS = [
       title: '6v5 Man-Up: 3-3 Perimeter Rotation to Slot Shot',
       category: '6v5 Man-Up',
       situation: '6v5 Power Play',
+      numberingLayout: '6v6',
       defaultView: 'half',
       defaultOrientation: 'vertical',
       pinnedToQuickDeck: true,
@@ -480,6 +482,7 @@ export const STARTER_PLAYS = [
       title: '6v6 Offense: Weak-Side Flat Drive & Center Entry',
       category: '6v6 Offense',
       situation: '6v6 Front-Court',
+      numberingLayout: '6v6',
       defaultView: 'half',
       defaultOrientation: 'vertical',
       pinnedToQuickDeck: true,
@@ -618,6 +621,7 @@ export const STARTER_PLAYS = [
       title: '5v6 Man-Down: 2-3 Shot-Block Shift & Outlet',
       category: '5v6 Man-Down',
       situation: '5v6 Penalty Kill',
+      numberingLayout: '6v5',
       defaultView: 'half',
       defaultOrientation: 'vertical',
       pinnedToQuickDeck: true,
@@ -744,6 +748,7 @@ export const STARTER_PLAYS = [
       title: 'Press & Zone: M-Drop Trap & Counter Release',
       category: 'Press & Zone',
       situation: '6v6 Zone Trap',
+      numberingLayout: '6v6',
       defaultView: 'half',
       defaultOrientation: 'vertical',
       pinnedToQuickDeck: false,
@@ -870,6 +875,7 @@ export const STARTER_PLAYS = [
       title: 'Drills: 3v2 High-Tempo Counter & Trailer Finish',
       category: 'Drills',
       situation: '3v2 Transition Drill',
+      numberingLayout: '6v6',
       defaultView: 'full',
       defaultOrientation: 'horizontal',
       pinnedToQuickDeck: false,

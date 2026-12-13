@@ -484,7 +484,12 @@ function renderLibraryContent(el, state) {
   }
 }
 
-function renderRosterTeamRows(players, teamKey, numberingSystem = 'european') {
+function renderRosterTeamRows(
+  players,
+  teamKey,
+  numberingSystem = 'european',
+  numberingLayout = '6v6'
+) {
   const ordered = players
     .map((player, idx) => ({ player, idx }))
     .sort((a, b) => {
@@ -493,15 +498,15 @@ function renderRosterTeamRows(players, teamKey, numberingSystem = 'european') {
       if (aGoalie && !bGoalie) return -1;
       if (!aGoalie && bGoalie) return 1;
       return (
-        mapPositionNumber(a.player.positionNumber, numberingSystem) -
-        mapPositionNumber(b.player.positionNumber, numberingSystem)
+        mapPositionNumber(a.player.positionNumber, numberingSystem, numberingLayout) -
+        mapPositionNumber(b.player.positionNumber, numberingSystem, numberingLayout)
       );
     });
 
   return ordered
     .map(({ player, idx }) => {
       const isGoalie = Boolean(player.isGoalie || player.positionNumber === 0);
-      const posLabel = getPositionRoleShort(player.positionNumber, numberingSystem);
+      const posLabel = getPositionRoleShort(player.positionNumber, numberingSystem, numberingLayout);
       return `
         <div class="roster-player-row">
           <span class="roster-pos-badge ${isGoalie ? 'is-goalie' : ''}">${escapeHtml(posLabel)}</span>
@@ -542,8 +547,10 @@ function renderRosterTeamRows(players, teamKey, numberingSystem = 'european') {
     .join('');
 }
 
-function buildRostersShell(el, draft, numberingSystem = 'european') {
-  const sysBadge = numberingSystem === 'american' ? 'US 1–6' : 'EU 1–6';
+function buildRostersShell(el, draft, numberingSystem = 'european', numberingLayout = '6v6') {
+  const sysPrefix = numberingSystem === 'american' ? 'US' : 'EU';
+  const layoutTag = numberingLayout === '6v5' ? '6v5' : '6v6';
+  const sysBadge = `${sysPrefix} ${layoutTag}`;
   el.innerHTML = `
     <div class="drawer-backdrop" data-action="close-drawer"></div>
     <div class="drawer-panel drawer-panel-rosters" role="dialog" aria-modal="true" aria-labelledby="rosters-drawer-title">
@@ -581,7 +588,7 @@ function buildRostersShell(el, draft, numberingSystem = 'european') {
               <span>Hand</span>
             </div>
             <div class="roster-rows">
-              ${renderRosterTeamRows(draft.white, 'white', numberingSystem)}
+              ${renderRosterTeamRows(draft.white, 'white', numberingSystem, numberingLayout)}
             </div>
           </section>
 
@@ -607,7 +614,7 @@ function buildRostersShell(el, draft, numberingSystem = 'european') {
               <span>Hand</span>
             </div>
             <div class="roster-rows">
-              ${renderRosterTeamRows(draft.blue, 'blue', numberingSystem)}
+              ${renderRosterTeamRows(draft.blue, 'blue', numberingSystem, numberingLayout)}
             </div>
           </section>
         </div>
@@ -628,16 +635,20 @@ function buildRostersShell(el, draft, numberingSystem = 'european') {
 
 function renderRostersContent(el, state) {
   const numberingSystem = state?.numberingSystem || 'european';
+  const numberingLayout = state?.numberingLayout === '6v5' ? '6v5' : '6v6';
   if (
     el._currentMode !== 'rosters' ||
     !el.querySelector('.drawer-panel-rosters') ||
-    (!el._rosterDirty && el._rosterNumberingSystem !== numberingSystem)
+    (!el._rosterDirty &&
+      (el._rosterNumberingSystem !== numberingSystem ||
+        el._rosterNumberingLayout !== numberingLayout))
   ) {
     el._currentMode = 'rosters';
     el._rosterNumberingSystem = numberingSystem;
+    el._rosterNumberingLayout = numberingLayout;
     el._rosterDraft = cloneRosters(state?.rosters);
     el._rosterDirty = false;
-    buildRostersShell(el, el._rosterDraft, numberingSystem);
+    buildRostersShell(el, el._rosterDraft, numberingSystem, numberingLayout);
   }
 }
 

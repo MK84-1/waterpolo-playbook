@@ -118,7 +118,14 @@ function buildDefsMarkup() {
 /**
  * Generates World Aquatics compliant pool field SVG markup for current view/orientation/theme.
  */
-function buildPoolFieldMarkup(view, orientation, theme, showGuides, numberingSystem = 'european') {
+function buildPoolFieldMarkup(
+  view,
+  orientation,
+  theme,
+  showGuides,
+  numberingSystem = 'european',
+  numberingLayout = '6v6'
+) {
   const isDaylight = theme === 'daylight';
   const yEnd = view === 'half' ? 56 : 100;
   const p = (x, y) => poolToSvg(x, y, view, orientation);
@@ -295,7 +302,7 @@ function buildPoolFieldMarkup(view, orientation, theme, showGuides, numberingSys
     const guideFill = isDaylight ? 'rgba(255, 255, 255, 0.24)' : 'rgba(14, 165, 233, 0.12)';
     const guideText = isDaylight ? 'rgba(15, 23, 42, 0.65)' : 'rgba(224, 242, 254, 0.62)';
 
-    for (const g of getPositionalGuides(numberingSystem)) {
+    for (const g of getPositionalGuides(numberingSystem, numberingLayout)) {
       const gp = p(g.x, g.y);
       const shortTag = g.name.replace(/^\d+\s+/, '');
       parts.push(
@@ -466,9 +473,16 @@ function buildTokenInnerMarkup(
   isSelectedForSnap,
   isDraggingThis,
   numberingSystem = 'european',
-  isHighlighted = false
+  isHighlighted = false,
+  numberingLayout = '6v6'
 ) {
-  const { primary, subscript, secondary } = formatTokenLabel(token, labelMode, rosters, numberingSystem);
+  const { primary, subscript, secondary } = formatTokenLabel(
+    token,
+    labelMode,
+    rosters,
+    numberingSystem,
+    numberingLayout
+  );
   const rosterEntry = resolveRosterEntry(token, rosters);
   const isLeftHanded = Boolean(rosterEntry?.isLeftHanded ?? token.isLeftHanded);
 
@@ -679,6 +693,7 @@ export function createPoolCanvas(containerEl, callbacks = {}) {
     const theme = state?.theme === 'daylight' ? 'daylight' : 'dark';
     const labelMode = state?.labelMode || 'positional';
     const numberingSystem = state?.numberingSystem === 'american' ? 'american' : 'european';
+    const numberingLayout = state?.numberingLayout === '6v5' ? '6v5' : '6v6';
     const activeTool = state?.activeTool || 'select';
     const activeColor = state?.activeColor || '#38bdf8';
     const showGuides = Boolean(state?.showGuides);
@@ -698,6 +713,7 @@ export function createPoolCanvas(containerEl, callbacks = {}) {
       theme,
       labelMode,
       numberingSystem,
+      numberingLayout,
       activeTool,
       activeColor,
       showGuides,
@@ -875,7 +891,7 @@ export function createPoolCanvas(containerEl, callbacks = {}) {
 
       const isSnapTarget = snapTargetId === tok.id;
       const isDraggingThis = dragState?.mode === 'token' && dragState.tokenId === tok.id;
-      const nextSig = `${tok.team}|${tok.isGoalie}|${tok.positionNumber}|${tok.capNumber}|${tok.name}|${tok.isLeftHanded}|${tok.isExcluded}|${ctx.labelMode}|${ctx.numberingSystem}|${capR}|${isSnapTarget}|${isDraggingThis}|${isHighlighted}|${rosterSig}`;
+      const nextSig = `${tok.team}|${tok.isGoalie}|${tok.positionNumber}|${tok.capNumber}|${tok.name}|${tok.isLeftHanded}|${tok.isExcluded}|${ctx.labelMode}|${ctx.numberingSystem}|${ctx.numberingLayout}|${capR}|${isSnapTarget}|${isDraggingThis}|${isHighlighted}|${rosterSig}`;
       if (g.__renderSig !== nextSig) {
         g.__renderSig = nextSig;
         g.innerHTML = buildTokenInnerMarkup(
@@ -886,7 +902,8 @@ export function createPoolCanvas(containerEl, callbacks = {}) {
           isSnapTarget,
           isDraggingThis,
           ctx.numberingSystem,
-          isHighlighted
+          isHighlighted,
+          ctx.numberingLayout
         );
       }
 
@@ -1398,7 +1415,7 @@ export function createPoolCanvas(containerEl, callbacks = {}) {
       }
     }
 
-    const fieldSig = `${ctx.view}|${ctx.orientation}|${ctx.theme}|${ctx.showGuides}|${ctx.numberingSystem}`;
+    const fieldSig = `${ctx.view}|${ctx.orientation}|${ctx.theme}|${ctx.showGuides}|${ctx.numberingSystem}|${ctx.numberingLayout}`;
     if (fieldSig !== lastFieldSignature) {
       lastFieldSignature = fieldSig;
       poolFieldLayer.innerHTML = buildPoolFieldMarkup(
@@ -1406,7 +1423,8 @@ export function createPoolCanvas(containerEl, callbacks = {}) {
         ctx.orientation,
         ctx.theme,
         ctx.showGuides,
-        ctx.numberingSystem
+        ctx.numberingSystem,
+        ctx.numberingLayout
       );
     }
 
