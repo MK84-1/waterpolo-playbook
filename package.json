@@ -1,0 +1,19 @@
+{
+  "name": "waterpolo-playbook",
+  "version": "1.0.0",
+  "description": "AquaTactics — Offline-capable Water Polo Tactical Whiteboard & Playbook PWA for Poolside Tablets and Classroom Presenters",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js",
+    "test": "node --test tests/playbook.test.js"
+  },
+  "keywords": [
+    "water-polo",
+    "tactical-board",
+    "coaching",
+    "playbook",
+    "pwa"
+  ],
+  "license": "MIT"
+}

@@ -1,0 +1,18 @@
+{
+  "name": "AquaTactics — Water Polo Playbook",
+  "short_name": "AquaTactics",
+  "description": "Interactive water polo tactical whiteboard, animated playbook, and coaching presenter for poolside tablets and team classrooms.",
+  "start_url": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#061325",
+  "theme_color": "#0284c7",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
