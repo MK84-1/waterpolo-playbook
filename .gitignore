@@ -3,3 +3,6 @@ node_modules/
 *.log
 .env
 .env.*
+
+# Private playbook work (notebook scans, specs, generated plays) - never commit
+private/
