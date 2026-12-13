@@ -33,8 +33,9 @@ unattributed blogs as leads to verify, not sources. Prefer plays you can confirm
 two sources, or one authoritative one.
 
 ## Current rules
-Attackers may now be inside 2m except within 1m of either goalpost (current World Aquatics
-rules). Flag material that relies on the old 2m offside rule and adapt it: a player no longer
+Attackers may now be inside 2m anywhere outside the Goal Area (2m either side of each post,
+goal line to 2m line), and inside it only when behind the line of the ball (World Aquatics
+Competition Regulations Feb 2026, Part Six art. 8.2.8, 20.4). Flag material that relies on the old 2m offside rule and adapt it: a player no longer
 has to clear out of 2m. Prefer recent material where it exists.
 
 ## Writing the spec

@@ -52,7 +52,8 @@ unclear numbering. Empty list = nothing uncertain. A spec with open questions st
 
 ## Conventions
 
-- Current WA rules apply: attackers may be inside 2m except within 1m of either post.
+- Current WA rules apply: attackers may be inside 2m anywhere outside the Goal Area
+  (2m either side of each post; inside it only when behind the line of the ball).
   Instructions in older sources to clear out of 2m are outdated; keep the player deep.
 
 - Attack is always White, defence Blue. Attack goes towards the top goal (y = 0).
