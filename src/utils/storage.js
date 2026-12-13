@@ -3,9 +3,12 @@
  * and Print-Ready Storyboard Sheet Generator for AquaTactics Water Polo Playbook.
  */
 
+import { getPositionRoleShort } from '../types/constants.js';
+
 const STORAGE_KEYS = {
   PLAYS: 'aquatactics.wp.plays.v1',
-  ROSTERS: 'aquatactics.wp.rosters.v1'
+  ROSTERS: 'aquatactics.wp.rosters.v1',
+  PREFS: 'aquatactics.wp.prefs.v1'
 };
 
 /**
@@ -155,6 +158,20 @@ function sanitizePhase(phase, index) {
         }))
     : [];
 
+  const movementTimings = {};
+  if (phase.movementTimings && typeof phase.movementTimings === 'object') {
+    for (const [key, val] of Object.entries(phase.movementTimings)) {
+      if (!val || typeof val !== 'object') continue;
+      const startRaw = Number(val.startPct);
+      const endRaw = Number(val.endPct);
+      const startPct = Number.isFinite(startRaw) ? Math.max(0, Math.min(95, Math.round(startRaw))) : 0;
+      const endPct = Number.isFinite(endRaw)
+        ? Math.max(startPct + 5, Math.min(100, Math.round(endRaw)))
+        : 100;
+      movementTimings[String(key).slice(0, 48)] = { startPct, endPct };
+    }
+  }
+
   return {
     id: typeof phase.id === 'string' && phase.id ? phase.id : `phase-${index + 1}`,
     name: String(phase.name || `Phase ${index + 1}`).slice(0, 80),
@@ -168,7 +185,8 @@ function sanitizePhase(phase, index) {
       y: clampCoord(ballRaw.y, 25),
       holderTokenId
     },
-    drawings
+    drawings,
+    movementTimings
   };
 }
 
@@ -274,6 +292,52 @@ export function saveRosters(rosters) {
 
   try {
     storage.setItem(STORAGE_KEYS.ROSTERS, JSON.stringify(sanitized));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Load user coaching UI preferences (such as numberingSystem: 'european' | 'american').
+ * @param {object} [fallbackPrefs={ numberingSystem: 'european' }]
+ * @returns {object}
+ */
+export function loadPrefs(fallbackPrefs = { numberingSystem: 'european' }) {
+  const storage = getStorage();
+  if (!storage) return { ...fallbackPrefs };
+
+  try {
+    const raw = storage.getItem(STORAGE_KEYS.PREFS);
+    if (!raw) return { ...fallbackPrefs };
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return { ...fallbackPrefs };
+    return {
+      ...fallbackPrefs,
+      numberingSystem: parsed.numberingSystem === 'american' ? 'american' : 'european'
+    };
+  } catch {
+    return { ...fallbackPrefs };
+  }
+}
+
+/**
+ * Persist user coaching UI preferences to localStorage.
+ * @param {object} prefs
+ * @returns {boolean}
+ */
+export function savePrefs(prefs) {
+  if (!prefs || typeof prefs !== 'object') return false;
+  const storage = getStorage();
+  if (!storage) return false;
+
+  try {
+    storage.setItem(
+      STORAGE_KEYS.PREFS,
+      JSON.stringify({
+        numberingSystem: prefs.numberingSystem === 'american' ? 'american' : 'european'
+      })
+    );
     return true;
   } catch {
     return false;
@@ -680,13 +744,14 @@ function renderPhasePrintSvg(phase, play, rosters) {
  * @param {object} rosters
  * @returns {string}
  */
-export function buildPrintablePlaySheetHtml(play, rosters) {
+export function buildPrintablePlaySheetHtml(play, rosters, numberingSystem = 'european') {
   const safeRosters = sanitizeRosters(rosters) || {
     whiteName: 'Home (White)',
     blueName: 'Opponent (Blue)',
     white: [],
     blue: []
   };
+  const systemLabel = numberingSystem === 'american' ? 'US 1–6' : 'EU 1–6';
 
   const phasesHtml = (play.phases || [])
     .map(
@@ -710,7 +775,10 @@ export function buildPrintablePlaySheetHtml(play, rosters) {
 
   const formatRosterLine = (players) =>
     players
-      .map((p) => `#${escapeHtml(p.capNumber)} ${escapeHtml(p.name)}${p.isLeftHanded ? ' (LH)' : ''}`)
+      .map((p) => {
+        const role = getPositionRoleShort(p.positionNumber, numberingSystem);
+        return `#${escapeHtml(p.capNumber)} ${escapeHtml(p.name)} [${escapeHtml(role)}]${p.isLeftHanded ? ' (LH)' : ''}`;
+      })
       .join(' &middot; ');
 
   const tagsHtml = (play.tags || [])
@@ -886,6 +954,7 @@ export function buildPrintablePlaySheetHtml(play, rosters) {
         <span class="badge">${escapeHtml(play.category)}</span>
         <span class="badge">${escapeHtml(play.situation)}</span>
         <span class="badge">${play.defaultView === 'full' ? 'Full Pool (30m)' : 'Half Pool (15m)'}</span>
+        <span class="badge">${escapeHtml(systemLabel)}</span>
         <span class="badge">${(play.phases || []).length} Phases</span>
       </div>
     </div>
@@ -913,9 +982,10 @@ export function buildPrintablePlaySheetHtml(play, rosters) {
  *
  * @param {object} play
  * @param {object} [rosters]
+ * @param {'european'|'american'} [numberingSystem='european']
  * @returns {{ ok: boolean, message?: string }}
  */
-export function openPrintablePlaySheet(play, rosters) {
+export function openPrintablePlaySheet(play, rosters, numberingSystem = 'european') {
   if (!play || !Array.isArray(play.phases) || play.phases.length === 0) {
     return { ok: false, message: 'Select a valid play with at least one phase before printing.' };
   }
@@ -939,7 +1009,7 @@ export function openPrintablePlaySheet(play, rosters) {
   }
 
   try {
-    const html = buildPrintablePlaySheetHtml(play, rosters);
+    const html = buildPrintablePlaySheetHtml(play, rosters, numberingSystem);
     printWin.document.open();
     printWin.document.write(html);
     printWin.document.close();

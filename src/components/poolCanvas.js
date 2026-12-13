@@ -1,5 +1,5 @@
 import {
-  POSITIONAL_GUIDE_COORDS,
+  getPositionalGuides,
   WORLD_AQUATICS_Y
 } from '../types/constants.js';
 import {
@@ -118,7 +118,7 @@ function buildDefsMarkup() {
 /**
  * Generates World Aquatics compliant pool field SVG markup for current view/orientation/theme.
  */
-function buildPoolFieldMarkup(view, orientation, theme, showGuides) {
+function buildPoolFieldMarkup(view, orientation, theme, showGuides, numberingSystem = 'european') {
   const isDaylight = theme === 'daylight';
   const yEnd = view === 'half' ? 56 : 100;
   const p = (x, y) => poolToSvg(x, y, view, orientation);
@@ -295,7 +295,7 @@ function buildPoolFieldMarkup(view, orientation, theme, showGuides) {
     const guideFill = isDaylight ? 'rgba(255, 255, 255, 0.24)' : 'rgba(14, 165, 233, 0.12)';
     const guideText = isDaylight ? 'rgba(15, 23, 42, 0.65)' : 'rgba(224, 242, 254, 0.62)';
 
-    for (const g of POSITIONAL_GUIDE_COORDS) {
+    for (const g of getPositionalGuides(numberingSystem)) {
       const gp = p(g.x, g.y);
       const shortTag = g.name.replace(/^\d+\s+/, '');
       parts.push(
@@ -380,47 +380,95 @@ function buildGoalCageSvg(end, view, orientation, isDaylight) {
   );
 }
 
-function buildGhostTrailsMarkup(currentTokens, prevTokens, view, orientation) {
-  if (!Array.isArray(prevTokens) || prevTokens.length === 0) return '';
-  const prevMap = new Map(prevTokens.map((t) => [t.id, t]));
+function buildGhostTrailsMarkup(
+  currentTokens,
+  prevTokens,
+  view,
+  orientation,
+  selectedMovementKey = null,
+  isolateSelectedMovement = false,
+  movementFromPhase = null,
+  movementToPhase = null,
+  showAllTrails = true
+) {
   const parts = [];
 
-  for (const tok of currentTokens) {
-    const prev = prevMap.get(tok.id);
-    if (!prev) continue;
-    const dist = Math.hypot(tok.x - prev.x, tok.y - prev.y);
-    if (dist < 0.6) continue;
+  // Render token trails (either all when showAllTrails, or the selected movement trail)
+  const fromTokens = movementFromPhase?.tokens || prevTokens;
+  const toTokens = movementToPhase?.tokens || currentTokens;
 
-    const p0 = poolToSvg(prev.x, prev.y, view, orientation);
-    const p1 = poolToSvg(tok.x, tok.y, view, orientation);
-    const color = tok.team === 'white' ? '#e0f2fe' : '#93c5fd';
+  if (Array.isArray(fromTokens) && fromTokens.length > 0 && Array.isArray(toTokens)) {
+    const prevMap = new Map(fromTokens.map((t) => [t.id, t]));
+    for (const tok of toTokens) {
+      if (view === 'half' && tok.y > 57) continue;
+      const isSelected = selectedMovementKey === tok.id;
+      if (!showAllTrails && !isSelected) continue;
+      const prev = prevMap.get(tok.id);
+      if (!prev) continue;
+      const dist = Math.hypot(tok.x - prev.x, tok.y - prev.y);
+      if (dist < 0.6) continue;
 
-    parts.push(
-      `<g opacity="0.58" pointer-events="none">` +
-        `<circle cx="${p0.svgX.toFixed(1)}" cy="${p0.svgY.toFixed(1)}" r="9" fill="none" stroke="${color}" stroke-width="1.6" stroke-dasharray="3 3"/>` +
-        `<line x1="${p0.svgX.toFixed(1)}" y1="${p0.svgY.toFixed(1)}" x2="${p1.svgX.toFixed(1)}" y2="${p1.svgY.toFixed(1)}" stroke="${color}" stroke-width="2.2" stroke-dasharray="5 5" stroke-linecap="round"/>` +
-      `</g>`
-    );
+      const p0 = poolToSvg(prev.x, prev.y, view, orientation);
+      const p1 = poolToSvg(tok.x, tok.y, view, orientation);
+      const color = isSelected ? '#fbbf24' : (tok.team === 'white' ? '#e0f2fe' : '#93c5fd');
+      const opacity = isSelected ? '0.96' : (isolateSelectedMovement && selectedMovementKey ? '0.2' : '0.58');
+      const sw = isSelected ? '3.4' : '2.2';
+
+      parts.push(
+        `<g opacity="${opacity}" pointer-events="none">` +
+          `<circle cx="${p0.svgX.toFixed(1)}" cy="${p0.svgY.toFixed(1)}" r="${isSelected ? '11' : '9'}" fill="none" stroke="${color}" stroke-width="${isSelected ? '2.2' : '1.6'}" stroke-dasharray="3 3"/>` +
+          `<line x1="${p0.svgX.toFixed(1)}" y1="${p0.svgY.toFixed(1)}" x2="${p1.svgX.toFixed(1)}" y2="${p1.svgY.toFixed(1)}" stroke="${color}" stroke-width="${sw}" stroke-dasharray="${isSelected ? '6 4' : '5 5'}" stroke-linecap="round"/>` +
+        `</g>`
+      );
+    }
   }
+
+  // Render highlighted ball trajectory when 'ball' is selected in the Movement Inspector
+  if (selectedMovementKey === 'ball' && movementFromPhase?.ball && movementToPhase?.ball) {
+    const b0 = movementFromPhase.ball;
+    const b1 = movementToPhase.ball;
+    if (!(view === 'half' && (b0.y > 57 || b1.y > 57))) {
+      const p0 = poolToSvg(b0.x, b0.y, view, orientation);
+      const p1 = poolToSvg(b1.x, b1.y, view, orientation);
+      parts.push(
+        `<g opacity="0.98" pointer-events="none">` +
+          `<circle cx="${p0.svgX.toFixed(1)}" cy="${p0.svgY.toFixed(1)}" r="10" fill="rgba(251, 191, 36, 0.2)" stroke="#fbbf24" stroke-width="2" stroke-dasharray="3 3"/>` +
+          `<line x1="${p0.svgX.toFixed(1)}" y1="${p0.svgY.toFixed(1)}" x2="${p1.svgX.toFixed(1)}" y2="${p1.svgY.toFixed(1)}" stroke="#fbbf24" stroke-width="3.6" stroke-dasharray="7 4" stroke-linecap="round"/>` +
+          `<circle cx="${p1.svgX.toFixed(1)}" cy="${p1.svgY.toFixed(1)}" r="6" fill="#fbbf24" stroke="#0f172a" stroke-width="1.5"/>` +
+        `</g>`
+      );
+    }
+  }
+
   return parts.join('');
 }
 
-function buildDrawingsListMarkup(drawings, view, orientation, isTelestrator, isEraser) {
+function buildDrawingsListMarkup(drawings, view, orientation, isTelestrator, isEraser, selectedDrawingId = null) {
   if (!Array.isArray(drawings) || drawings.length === 0) return '';
   const cursorAttr = isEraser ? ' cursor="pointer"' : '';
   return drawings
     .map((d) => {
       if (!d || !Array.isArray(d.points) || d.points.length === 0) return '';
       const svgPts = d.points.map((pt) => poolToSvg(pt.x, pt.y, view, orientation));
-      const markup = buildDrawingSvg(d.type, svgPts, d.color || '#38bdf8', d.id, false);
+      const isSelected = Boolean(selectedDrawingId && d.id === selectedDrawingId);
+      const markup = buildDrawingSvg(d.type, svgPts, d.color || '#38bdf8', d.id, isSelected);
       if (!markup) return '';
       return `<g data-drawing-id="${escAttr(d.id)}" data-is-telestrator="${isTelestrator ? '1' : '0'}"${cursorAttr}>${markup}</g>`;
     })
     .join('');
 }
 
-function buildTokenInnerMarkup(token, labelMode, rosters, capR, isSelectedForSnap, isDraggingThis) {
-  const { primary, secondary } = formatTokenLabel(token, labelMode, rosters);
+function buildTokenInnerMarkup(
+  token,
+  labelMode,
+  rosters,
+  capR,
+  isSelectedForSnap,
+  isDraggingThis,
+  numberingSystem = 'european',
+  isHighlighted = false
+) {
+  const { primary, subscript, secondary } = formatTokenLabel(token, labelMode, rosters, numberingSystem);
   const rosterEntry = resolveRosterEntry(token, rosters);
   const isLeftHanded = Boolean(rosterEntry?.isLeftHanded ?? token.isLeftHanded);
 
@@ -449,6 +497,11 @@ function buildTokenInnerMarkup(token, labelMode, rosters, capR, isSelectedForSna
   // Invisible generous hit area for wet-finger tablet touch
   parts.push(`<circle cx="0" cy="0" r="${capR + 6}" fill="transparent"/>`);
 
+  if (isHighlighted) {
+    parts.push(
+      `<circle cx="0" cy="0" r="${capR + 7.5}" fill="rgba(251, 191, 36, 0.2)" stroke="#fbbf24" stroke-width="2.8"/>`
+    );
+  }
   if (isSelectedForSnap) {
     parts.push(
       `<circle cx="0" cy="0" r="${capR + 6}" fill="rgba(250, 204, 21, 0.18)" stroke="#facc15" stroke-width="2.5"/>`
@@ -474,10 +527,22 @@ function buildTokenInnerMarkup(token, labelMode, rosters, capR, isSelectedForSna
     `</g>`
   );
 
-  // Cap number / label
-  parts.push(
-    `<text x="0" y="0.5" fill="${textColor}" font-size="${fontSize}" font-weight="800" font-family="system-ui, -apple-system, sans-serif" text-anchor="middle" dominant-baseline="central" pointer-events="none">${escText(primary)}</text>`
-  );
+  // Cap number / label (with crisp <tspan> subscript for O/X notation)
+  if (subscript) {
+    const baseSize = Math.round(capR * 0.8);
+    const subSize = Math.round(capR * 0.54);
+    const subDy = (capR * 0.24).toFixed(1);
+    parts.push(
+      `<text x="0" y="-1" fill="${textColor}" font-weight="800" font-family="system-ui, -apple-system, sans-serif" text-anchor="middle" dominant-baseline="central" pointer-events="none">` +
+        `<tspan font-size="${baseSize}">${escText(primary)}</tspan>` +
+        `<tspan font-size="${subSize}" dy="${subDy}" dx="-0.5">${escText(subscript)}</tspan>` +
+      `</text>`
+    );
+  } else {
+    parts.push(
+      `<text x="0" y="0.5" fill="${textColor}" font-size="${fontSize}" font-weight="800" font-family="system-ui, -apple-system, sans-serif" text-anchor="middle" dominant-baseline="central" pointer-events="none">${escText(primary)}</text>`
+    );
+  }
 
   // Left-Handed 'LH' pill badge
   if (isLeftHanded) {
@@ -613,10 +678,14 @@ export function createPoolCanvas(containerEl, callbacks = {}) {
     const orientation = state?.orientation === 'vertical' ? 'vertical' : 'horizontal';
     const theme = state?.theme === 'daylight' ? 'daylight' : 'dark';
     const labelMode = state?.labelMode || 'positional';
+    const numberingSystem = state?.numberingSystem === 'american' ? 'american' : 'european';
     const activeTool = state?.activeTool || 'select';
     const activeColor = state?.activeColor || '#38bdf8';
     const showGuides = Boolean(state?.showGuides);
     const showGhostTrails = Boolean(state?.showGhostTrails);
+    const selectedMovementKey = state?.selectedMovementKey || null;
+    const isolateSelectedMovement = Boolean(state?.isolateSelectedMovement);
+    const selectedDrawingId = state?.selectedDrawingId || null;
     const tokens = Array.isArray(state?.interpolatedTokens)
       ? state.interpolatedTokens
       : Array.isArray(state?.phase?.tokens)
@@ -628,10 +697,14 @@ export function createPoolCanvas(containerEl, callbacks = {}) {
       orientation,
       theme,
       labelMode,
+      numberingSystem,
       activeTool,
       activeColor,
       showGuides,
       showGhostTrails,
+      selectedMovementKey,
+      isolateSelectedMovement,
+      selectedDrawingId,
       tokens,
       ball
     };
@@ -784,15 +857,25 @@ export function createPoolCanvas(containerEl, callbacks = {}) {
         ty = dragState.livePool.y;
       }
 
+      const isBallEndpoint =
+        ctx.selectedMovementKey === 'ball' &&
+        (currentState?.movementFromPhase?.ball?.holderTokenId === tok.id ||
+          currentState?.movementToPhase?.ball?.holderTokenId === tok.id);
+      const isHighlighted = ctx.selectedMovementKey === tok.id || isBallEndpoint;
+      const isDimmed =
+        ctx.isolateSelectedMovement &&
+        Boolean(ctx.selectedMovementKey) &&
+        !isHighlighted;
+
       const pos = poolToSvg(tx, ty, ctx.view, ctx.orientation);
       g.setAttribute('transform', `translate(${pos.svgX.toFixed(2)}, ${pos.svgY.toFixed(2)})`);
-      g.setAttribute('opacity', tok.isExcluded ? '0.52' : '1');
+      g.setAttribute('opacity', isDimmed ? '0.32' : tok.isExcluded ? '0.52' : '1');
       g.setAttribute('pointer-events', isSelect ? 'all' : 'none');
       g.style.cursor = isSelect ? 'grab' : 'default';
 
       const isSnapTarget = snapTargetId === tok.id;
       const isDraggingThis = dragState?.mode === 'token' && dragState.tokenId === tok.id;
-      const nextSig = `${tok.team}|${tok.isGoalie}|${tok.positionNumber}|${tok.capNumber}|${tok.name}|${tok.isLeftHanded}|${tok.isExcluded}|${ctx.labelMode}|${capR}|${isSnapTarget}|${isDraggingThis}|${rosterSig}`;
+      const nextSig = `${tok.team}|${tok.isGoalie}|${tok.positionNumber}|${tok.capNumber}|${tok.name}|${tok.isLeftHanded}|${tok.isExcluded}|${ctx.labelMode}|${ctx.numberingSystem}|${capR}|${isSnapTarget}|${isDraggingThis}|${isHighlighted}|${rosterSig}`;
       if (g.__renderSig !== nextSig) {
         g.__renderSig = nextSig;
         g.innerHTML = buildTokenInnerMarkup(
@@ -801,7 +884,9 @@ export function createPoolCanvas(containerEl, callbacks = {}) {
           currentState?.rosters,
           capR,
           isSnapTarget,
-          isDraggingThis
+          isDraggingThis,
+          ctx.numberingSystem,
+          isHighlighted
         );
       }
 
@@ -1313,24 +1398,30 @@ export function createPoolCanvas(containerEl, callbacks = {}) {
       }
     }
 
-    const fieldSig = `${ctx.view}|${ctx.orientation}|${ctx.theme}|${ctx.showGuides}`;
+    const fieldSig = `${ctx.view}|${ctx.orientation}|${ctx.theme}|${ctx.showGuides}|${ctx.numberingSystem}`;
     if (fieldSig !== lastFieldSignature) {
       lastFieldSignature = fieldSig;
       poolFieldLayer.innerHTML = buildPoolFieldMarkup(
         ctx.view,
         ctx.orientation,
         ctx.theme,
-        ctx.showGuides
+        ctx.showGuides,
+        ctx.numberingSystem
       );
     }
 
-    // Ghost movement trails
-    if (ctx.showGhostTrails && state?.prevPhase?.tokens) {
+    // Ghost movement trails & selected step movement vector
+    if (ctx.showGhostTrails || ctx.selectedMovementKey) {
       ghostTrailsLayer.innerHTML = buildGhostTrailsMarkup(
         ctx.tokens,
-        state.prevPhase.tokens,
+        state?.prevPhase?.tokens || null,
         ctx.view,
-        ctx.orientation
+        ctx.orientation,
+        ctx.selectedMovementKey,
+        ctx.isolateSelectedMovement,
+        state?.movementFromPhase || null,
+        state?.movementToPhase || null,
+        ctx.showGhostTrails
       );
     } else {
       ghostTrailsLayer.innerHTML = '';
@@ -1343,14 +1434,16 @@ export function createPoolCanvas(containerEl, callbacks = {}) {
       ctx.view,
       ctx.orientation,
       false,
-      isEraser
+      isEraser,
+      ctx.selectedDrawingId
     );
     telestratorLayer.innerHTML = buildDrawingsListMarkup(
       state?.telestratorStrokes || [],
       ctx.view,
       ctx.orientation,
       true,
-      isEraser
+      isEraser,
+      ctx.selectedDrawingId
     );
 
     renderTokens(ctx.tokens, ctx, capR);

@@ -76,6 +76,8 @@ function ensureTimelineEvents(el) {
         el._renamingIndex = null;
         actions.onDeletePhase?.(phaseIndex);
       }
+    } else if (action === 'toggle-inspector') {
+      actions.onToggleInspector?.();
     }
   });
 
@@ -207,6 +209,11 @@ function buildTimelineShell(el) {
             <button type="button" class="tl-btn tl-btn-danger" data-action="delete-phase" data-role="delete-phase" title="Delete Current Phase">
               ${getIconSvg('trash', 14)}
               <span>Delete</span>
+            </button>
+            <button type="button" class="tl-btn tl-inspector-btn" data-action="toggle-inspector" data-role="toggle-inspector" title="Inspect, isolate &amp; time individual movements in this step">
+              ${getIconSvg('sliders', 14)}
+              <span>Movements</span>
+              <span class="tl-count-badge" data-role="inspector-count">0</span>
             </button>
           </div>
         </div>
@@ -420,9 +427,22 @@ export function renderTimelineBar(el, state, actions) {
     }
   }
 
-  // 4. Classroom Mode keyboard shortcut legend
+  // 4. Classroom Mode keyboard shortcut legend & Movement Inspector button state
   const legendEl = el.querySelector('[data-role="shortcuts-legend"]');
   if (legendEl) {
     legendEl.hidden = state?.appMode !== 'classroom';
+  }
+
+  const inspectorBtn = el.querySelector('[data-role="toggle-inspector"]');
+  const inspectorCountEl = el.querySelector('[data-role="inspector-count"]');
+  if (inspectorBtn) {
+    const open = Boolean(state?.inspectorOpen);
+    inspectorBtn.classList.toggle('is-active', open);
+    inspectorBtn.setAttribute('aria-pressed', String(open));
+  }
+  if (inspectorCountEl) {
+    const count = Number.isFinite(state?.stepMovementCount) ? state.stepMovementCount : 0;
+    inspectorCountEl.textContent = String(count);
+    inspectorCountEl.hidden = count === 0;
   }
 }
