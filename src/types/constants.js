@@ -20,6 +20,7 @@
 export const POOL_VIEWS = /** @type {const} */ (['half', 'full']);
 export const POOL_ORIENTATIONS = /** @type {const} */ (['horizontal', 'vertical']);
 export const TOKEN_LABEL_MODES = /** @type {const} */ (['positional', 'cap_roster', 'ox']);
+export const NUMBERING_SYSTEMS = /** @type {const} */ (['european', 'american']);
 export const APP_MODES = /** @type {const} */ (['poolside', 'classroom']);
 export const THEME_MODES = /** @type {const} */ (['dark', 'daylight']);
 
@@ -89,6 +90,54 @@ export const POSITIONAL_GUIDE_COORDS = [
   { pos: 6, name: '6 Center (2M)', x: 50, y: 9 }
 ];
 
+export const EUROPEAN_GUIDE_COORDS = [
+  { pos: 1, name: '1 Wing (RW)', x: 89, y: 8.5 },
+  { pos: 2, name: '2 Flat (RF)', x: 74, y: 24 },
+  { pos: 3, name: '3 Point (CB)', x: 50, y: 28 },
+  { pos: 4, name: '4 Flat (LF)', x: 26, y: 24 },
+  { pos: 5, name: '5 Wing (LW)', x: 11, y: 8.5 },
+  { pos: 6, name: '6 Center (2M)', x: 50, y: 9 }
+];
+
+const EU_PERIMETER_MAP = { 1: 5, 2: 4, 3: 3, 4: 2, 5: 1, 6: 6, 0: 0 };
+
+/**
+ * Maps canonical positionNumber (0=GK, 1=LW, 2=LF, 3=Point, 4=RF, 5=RW, 6=Center)
+ * to the display position in European (1 on Right Wing) or American (1 on Left Wing) numbering.
+ * @param {number} canonicalPos
+ * @param {'european'|'american'} [numberingSystem='european']
+ * @returns {number}
+ */
+export function mapPositionNumber(canonicalPos, numberingSystem = 'european') {
+  const n = Number(canonicalPos);
+  if (!Number.isFinite(n)) return 0;
+  if (numberingSystem === 'american') return n;
+  return EU_PERIMETER_MAP[n] ?? n;
+}
+
+/**
+ * Returns 1-6 positional watermark guide coordinates for the active numbering system.
+ * @param {'european'|'american'} [numberingSystem='european']
+ */
+export function getPositionalGuides(numberingSystem = 'european') {
+  return numberingSystem === 'american' ? POSITIONAL_GUIDE_COORDS : EUROPEAN_GUIDE_COORDS;
+}
+
+/**
+ * Returns concise role descriptor for a canonical position under the active numbering system.
+ * @param {number} canonicalPos
+ * @param {'european'|'american'} [numberingSystem='european']
+ * @returns {string}
+ */
+export function getPositionRoleShort(canonicalPos, numberingSystem = 'european') {
+  const pos = mapPositionNumber(canonicalPos, numberingSystem);
+  if (pos === 0) return 'GK';
+  if (numberingSystem === 'american') {
+    return { 1: '1 LW', 2: '2 LF', 3: '3 Pt', 4: '4 RF', 5: '5 RW', 6: '6 2M' }[pos] || `P${pos}`;
+  }
+  return { 1: '1 RW', 2: '2 RF', 3: '3 Pt', 4: '4 LF', 5: '5 LW', 6: '6 2M' }[pos] || `P${pos}`;
+}
+
 const ICONS = {
   select: '<path d="M5 3l14 7-6 2-2 6-6-15z" fill="currentColor" stroke="none"/>',
   swim: '<path d="M4 18L19 5M19 5h-7M19 5v7"/>',
@@ -132,7 +181,13 @@ const ICONS = {
   check: '<polyline points="20 6 9 17 4 12"/>',
   chevronRight: '<polyline points="9 18 15 12 9 6"/>',
   keyboard: '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="M6 8h.01M10 8h.01M14 8h.01M18 8h.01M8 12h.01M12 12h.01M16 12h.01M7 16h10"/>',
-  save: '<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/>'
+  save: '<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/>',
+  sliders: '<line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/>',
+  arrowLeft: '<line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/>',
+  arrowRight: '<line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/>',
+  scissors: '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/>',
+  eye: '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>',
+  edit: '<path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>'
 };
 
 /**

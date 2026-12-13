@@ -1,4 +1,9 @@
-import { PLAY_CATEGORIES, getIconSvg } from '../types/constants.js';
+import {
+  PLAY_CATEGORIES,
+  getIconSvg,
+  getPositionRoleShort,
+  mapPositionNumber
+} from '../types/constants.js';
 
 function escapeHtml(val) {
   return String(val ?? '')
@@ -333,6 +338,19 @@ function renderLibraryContent(el, state) {
     clearSearchBtn.hidden = searchQuery.length === 0;
   }
 
+  if (state?.saveAsRequested) {
+    const newTitleInput = el.querySelector('[data-role="new-play-title"]');
+    if (newTitleInput) {
+      const baseTitle = state?.activePlay?.title || 'Play';
+      newTitleInput.value = `${baseTitle} (Variation)`;
+      setTimeout(() => {
+        newTitleInput.focus();
+        newTitleInput.select();
+      }, 20);
+    }
+    el._ctx?.actions?.onClearSaveAsFlag?.();
+  }
+
   // Category filter pills
   const catContainer = el.querySelector('[data-role="category-pills"]');
   const catSig = `${activeCategory}::${plays.map((p) => p.category).join(',')}`;
@@ -466,11 +484,24 @@ function renderLibraryContent(el, state) {
   }
 }
 
-function renderRosterTeamRows(players, teamKey) {
-  return players
-    .map((player, idx) => {
+function renderRosterTeamRows(players, teamKey, numberingSystem = 'european') {
+  const ordered = players
+    .map((player, idx) => ({ player, idx }))
+    .sort((a, b) => {
+      const aGoalie = Boolean(a.player.isGoalie || a.player.positionNumber === 0);
+      const bGoalie = Boolean(b.player.isGoalie || b.player.positionNumber === 0);
+      if (aGoalie && !bGoalie) return -1;
+      if (!aGoalie && bGoalie) return 1;
+      return (
+        mapPositionNumber(a.player.positionNumber, numberingSystem) -
+        mapPositionNumber(b.player.positionNumber, numberingSystem)
+      );
+    });
+
+  return ordered
+    .map(({ player, idx }) => {
       const isGoalie = Boolean(player.isGoalie || player.positionNumber === 0);
-      const posLabel = isGoalie ? 'GK' : `Pos ${player.positionNumber}`;
+      const posLabel = getPositionRoleShort(player.positionNumber, numberingSystem);
       return `
         <div class="roster-player-row">
           <span class="roster-pos-badge ${isGoalie ? 'is-goalie' : ''}">${escapeHtml(posLabel)}</span>
@@ -511,14 +542,15 @@ function renderRosterTeamRows(players, teamKey) {
     .join('');
 }
 
-function buildRostersShell(el, draft) {
+function buildRostersShell(el, draft, numberingSystem = 'european') {
+  const sysBadge = numberingSystem === 'american' ? 'US 1–6' : 'EU 1–6';
   el.innerHTML = `
     <div class="drawer-backdrop" data-action="close-drawer"></div>
     <div class="drawer-panel drawer-panel-rosters" role="dialog" aria-modal="true" aria-labelledby="rosters-drawer-title">
       <header class="drawer-header">
         <div class="drawer-title-group">
           ${getIconSvg('users', 20)}
-          <h2 id="rosters-drawer-title" class="drawer-title">Team Rosters &amp; Cap Assignments</h2>
+          <h2 id="rosters-drawer-title" class="drawer-title">Team Rosters &amp; Cap Assignments (${sysBadge})</h2>
         </div>
         <button type="button" class="drawer-close-btn" data-action="close-drawer" aria-label="Close Roster Editor" title="Close">
           ${getIconSvg('x', 18)}
@@ -549,7 +581,7 @@ function buildRostersShell(el, draft) {
               <span>Hand</span>
             </div>
             <div class="roster-rows">
-              ${renderRosterTeamRows(draft.white, 'white')}
+              ${renderRosterTeamRows(draft.white, 'white', numberingSystem)}
             </div>
           </section>
 
@@ -575,7 +607,7 @@ function buildRostersShell(el, draft) {
               <span>Hand</span>
             </div>
             <div class="roster-rows">
-              ${renderRosterTeamRows(draft.blue, 'blue')}
+              ${renderRosterTeamRows(draft.blue, 'blue', numberingSystem)}
             </div>
           </section>
         </div>
@@ -595,11 +627,17 @@ function buildRostersShell(el, draft) {
 }
 
 function renderRostersContent(el, state) {
-  if (el._currentMode !== 'rosters' || !el.querySelector('.drawer-panel-rosters')) {
+  const numberingSystem = state?.numberingSystem || 'european';
+  if (
+    el._currentMode !== 'rosters' ||
+    !el.querySelector('.drawer-panel-rosters') ||
+    (!el._rosterDirty && el._rosterNumberingSystem !== numberingSystem)
+  ) {
     el._currentMode = 'rosters';
+    el._rosterNumberingSystem = numberingSystem;
     el._rosterDraft = cloneRosters(state?.rosters);
     el._rosterDirty = false;
-    buildRostersShell(el, el._rosterDraft);
+    buildRostersShell(el, el._rosterDraft, numberingSystem);
   }
 }
 

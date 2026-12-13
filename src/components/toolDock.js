@@ -11,7 +11,7 @@ function escapeHtml(val) {
 
 function getLabelModeText(mode) {
   if (mode === 'cap_roster') return 'Cap & Name';
-  if (mode === 'ox') return 'O / X';
+  if (mode === 'ox') return 'O₁ / X₁';
   return '1-6 Pos';
 }
 
@@ -37,6 +37,8 @@ function ensureToolDockEvents(el) {
       actions.onClearTelestrator?.();
     } else if (action === 'set-view') {
       actions.onSetView?.(btn.dataset.view);
+    } else if (action === 'set-numbering') {
+      actions.onSetNumberingSystem?.(btn.dataset.system);
     } else if (action === 'toggle-orientation') {
       actions.onToggleOrientation?.();
     } else if (action === 'toggle-guides') {
@@ -52,7 +54,7 @@ function ensureToolDockEvents(el) {
 }
 
 /**
- * Renders the tactical drawing tools, ink colors, pool view toggles, and formation presets.
+ * Renders the tactical drawing tools, ink colors, pool view toggles, numbering system, and formation presets.
  * @param {HTMLElement} el
  * @param {object} state
  * @param {object} actions
@@ -70,6 +72,7 @@ export function renderToolDock(el, state, actions) {
   const phaseDrawingsCount = Array.isArray(activePhase?.drawings) ? activePhase.drawings.length : 0;
   const view = state?.view === 'full' ? 'full' : 'half';
   const orientation = state?.orientation === 'vertical' ? 'vertical' : 'horizontal';
+  const numberingSystem = state?.numberingSystem === 'american' ? 'american' : 'european';
   const showGuides = Boolean(state?.showGuides);
   const showGhostTrails = Boolean(state?.showGhostTrails);
   const labelMode = state?.labelMode || 'positional';
@@ -83,6 +86,7 @@ export function renderToolDock(el, state, actions) {
     phaseDrawingsCount,
     view,
     orientation,
+    numberingSystem,
     showGuides,
     showGhostTrails,
     labelMode,
@@ -252,11 +256,34 @@ export function renderToolDock(el, state, actions) {
             type="button"
             class="dock-btn dock-btn-wide"
             data-action="cycle-label-mode"
-            title="Cycle Cap Label Mode: Positional (1-6) → Cap & Name → O/X"
+            title="Cycle Cap Label Mode: Positional (1-6) → Cap & Name → O₁ / X₁"
           >
             ${getIconSvg('tag', 15)}
             <span>Labels: <strong>${escapeHtml(getLabelModeText(labelMode))}</strong></span>
           </button>
+
+          <div class="segmented-control view-segmented" role="group" aria-label="Numbering System">
+            <button
+              type="button"
+              class="seg-btn ${numberingSystem === 'european' ? 'is-active' : ''}"
+              data-action="set-numbering"
+              data-system="european"
+              aria-pressed="${numberingSystem === 'european'}"
+              title="European Numbering: 1 on Right Wing → 5 on Left Wing"
+            >
+              <span>EU 1-6</span>
+            </button>
+            <button
+              type="button"
+              class="seg-btn ${numberingSystem === 'american' ? 'is-active' : ''}"
+              data-action="set-numbering"
+              data-system="american"
+              aria-pressed="${numberingSystem === 'american'}"
+              title="American Numbering: 1 on Left Wing → 5 on Right Wing"
+            >
+              <span>US 1-6</span>
+            </button>
+          </div>
         </div>
       </section>
 

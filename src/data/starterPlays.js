@@ -150,6 +150,14 @@ export const STARTER_PLAYS = [
             'LH #4 receives ready to shoot, forcing B3 to step out to 5.5m and B5 to slide across. Immediately feed LH #5 on the right wing while #1 hugs the weak goal line.',
           tokens: p2Tokens,
           ball: buildBallForHolder(p2Tokens, 'white-4'),
+          movementTimings: {
+            'white-3': { startPct: 0, endPct: 55 },
+            'white-1': { startPct: 0, endPct: 60 },
+            ball: { startPct: 15, endPct: 75 },
+            'blue-2': { startPct: 30, endPct: 95 },
+            'blue-3': { startPct: 30, endPct: 95 },
+            'blue-5': { startPct: 35, endPct: 100 }
+          },
           drawings: [
             vec('d-42-4', 'pass', [{ x: 70, y: 21.5 }, { x: 88, y: 8 }], COLOR.GOLD),
             vec('d-42-5', 'swim', [{ x: 40, y: 7.5 }, { x: 38, y: 6.8 }], COLOR.CYAN),
@@ -164,6 +172,14 @@ export const STARTER_PLAYS = [
             'B4 lunges toward #5 Wing and B1 gets stretched toward #1 Wing. #6 seals B5 inside the 3m lane so #3 slips untouched into the open backdoor pocket.',
           tokens: p3Tokens,
           ball: buildBallForHolder(p3Tokens, 'white-5'),
+          movementTimings: {
+            'white-6': { startPct: 0, endPct: 60 },
+            'white-3': { startPct: 15, endPct: 75 },
+            ball: { startPct: 25, endPct: 85 },
+            'blue-4': { startPct: 30, endPct: 100 },
+            'blue-1': { startPct: 30, endPct: 100 },
+            'blue-0': { startPct: 40, endPct: 100 }
+          },
           drawings: [
             vec('d-42-7', 'pass', [{ x: 88, y: 8 }, { x: 39, y: 6.2 }], COLOR.GOLD),
             vec('d-42-8', 'screen', [{ x: 61, y: 8 }, { x: 57, y: 7.5 }], COLOR.WHITE),
@@ -178,6 +194,11 @@ export const STARTER_PLAYS = [
             'Skip pass lands on the dry hand of #3 Post inside the left goalpost. Elevate immediately for a quick wrist-flick finish before the GK finishes sliding across.',
           tokens: p4Tokens,
           ball: buildBallForHolder(p4Tokens, 'white-3'),
+          movementTimings: {
+            'white-3': { startPct: 0, endPct: 50 },
+            ball: { startPct: 20, endPct: 85 },
+            'blue-0': { startPct: 45, endPct: 100 }
+          },
           drawings: [
             vec('d-42-10', 'shot', [{ x: 39, y: 6.2 }, { x: 44.5, y: 1.2 }], COLOR.CRIMSON),
             vec('d-42-11', 'zone', [{ x: 42, y: 1.5 }, { x: 50, y: 6.5 }], COLOR.CRIMSON)
@@ -312,6 +333,11 @@ export const STARTER_PLAYS = [
             '#2 walks inside to 5.8m threatening the near-post shot, forcing B2 to lunge left. #3 slides left for the quick outlet while LH #4 begins creeping toward the top-right slot.',
           tokens: p2Tokens,
           ball: buildBallForHolder(p2Tokens, 'white-2'),
+          movementTimings: {
+            ball: { startPct: 0, endPct: 50 },
+            'white-2': { startPct: 25, endPct: 85 },
+            'white-4': { startPct: 30, endPct: 95 }
+          },
           drawings: [
             vec('d-33-4', 'pass', [{ x: 28, y: 19.5 }, { x: 42, y: 24 }], COLOR.GOLD),
             vec('d-33-5', 'swim', [{ x: 65, y: 22 }, { x: 60, y: 19.2 }], COLOR.CYAN),
@@ -326,6 +352,11 @@ export const STARTER_PLAYS = [
             'Ball snaps #2 -> #3 -> LH #4 in two dry touches. #5 climbs slightly toward 3.5m to pull B3 wide, opening a clean 1.5m shooting gap between B2 and B3.',
           tokens: p3Tokens,
           ball: buildBallForHolder(p3Tokens, 'white-4'),
+          movementTimings: {
+            'white-5': { startPct: 0, endPct: 60 },
+            'white-4': { startPct: 10, endPct: 70 },
+            ball: { startPct: 25, endPct: 90 }
+          },
           drawings: [
             vec('d-33-7', 'pass', [{ x: 43, y: 24 }, { x: 60, y: 19.2 }], COLOR.GOLD),
             vec('d-33-8', 'screen', [{ x: 54, y: 8 }, { x: 53, y: 7 }], COLOR.WHITE),
@@ -340,6 +371,11 @@ export const STARTER_PLAYS = [
             'LH #4 elevates straight out of the reversal pass at 5.4m and shoots cross-corner over B0’s left shoulder. #6 crashes the 2m line for any rebound tip-in.',
           tokens: p4Tokens,
           ball: { x: 46, y: 1.2, holderTokenId: null },
+          movementTimings: {
+            'white-4': { startPct: 0, endPct: 45 },
+            'white-6': { startPct: 15, endPct: 80 },
+            ball: { startPct: 40, endPct: 95 }
+          },
           drawings: [
             vec('d-33-10', 'shot', [{ x: 59, y: 18 }, { x: 46, y: 1.2 }], COLOR.CRIMSON),
             vec('d-33-11', 'swim', [{ x: 54, y: 8 }, { x: 52, y: 6.8 }], COLOR.CYAN)

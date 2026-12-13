@@ -6,6 +6,7 @@
  * - x: 0 (Left sideline facing top goal) .. 100 (Right sideline) across 20m width
  * - y: 0 (Top Attacking Goal Line) .. 100 (Bottom Defending Goal Line) across 30m length
  */
+import { getPositionRoleShort, mapPositionNumber } from '../types/constants.js';
 
 /**
  * Clamps a numeric value between min and max.
@@ -145,8 +146,16 @@ export function easeInOut(t) {
     : 1 - Math.pow(-2 * u + 2, 3) / 2;
 }
 
+function getLocalEased(t, timing) {
+  const start = clamp((timing?.startPct ?? 0) / 100, 0, 0.95);
+  const end = clamp((timing?.endPct ?? 100) / 100, start + 0.05, 1);
+  const localT = clamp((t - start) / (end - start), 0, 1);
+  return easeInOut(localT);
+}
+
 /**
- * Smoothly interpolates tokens and ball state between two PlayPhases.
+ * Smoothly interpolates tokens and ball state between two PlayPhases,
+ * respecting optional per-movement timing windows (`phaseB.movementTimings`).
  * @param {object} phaseA
  * @param {object} phaseB
  * @param {number} t - Progress in [0, 1]
@@ -154,7 +163,6 @@ export function easeInOut(t) {
  */
 export function interpolatePhase(phaseA, phaseB, t) {
   const clampedT = clamp(Number.isFinite(t) ? t : 0, 0, 1);
-  const eased = easeInOut(clampedT);
 
   const tokensA = Array.isArray(phaseA?.tokens) ? phaseA.tokens : [];
   const tokensB = Array.isArray(phaseB?.tokens) ? phaseB.tokens : [];
@@ -171,6 +179,10 @@ export function interpolatePhase(phaseA, phaseB, t) {
     return { tokens, ball };
   }
 
+  const timings = phaseB?.movementTimings && typeof phaseB.movementTimings === 'object'
+    ? phaseB.movementTimings
+    : {};
+
   const mapA = new Map(tokensA.map((tok) => [tok.id, tok]));
   const mapB = new Map(tokensB.map((tok) => [tok.id, tok]));
 
@@ -178,8 +190,9 @@ export function interpolatePhase(phaseA, phaseB, t) {
   for (const tokB of tokensB) {
     const tokA = mapA.get(tokB.id);
     if (tokA) {
+      const tokEased = getLocalEased(clampedT, timings[tokB.id]);
       tokens.push({
-        ...(eased < 0.5 ? tokA : tokB),
+        ...(tokEased < 0.5 ? tokA : tokB),
         id: tokB.id,
         team: tokB.team,
         isGoalie: tokB.isGoalie,
@@ -187,9 +200,9 @@ export function interpolatePhase(phaseA, phaseB, t) {
         capNumber: tokB.capNumber,
         name: tokB.name,
         isLeftHanded: tokB.isLeftHanded,
-        isExcluded: eased < 0.5 ? Boolean(tokA.isExcluded) : Boolean(tokB.isExcluded),
-        x: tokA.x + (tokB.x - tokA.x) * eased,
-        y: tokA.y + (tokB.y - tokA.y) * eased
+        isExcluded: tokEased < 0.5 ? Boolean(tokA.isExcluded) : Boolean(tokB.isExcluded),
+        x: tokA.x + (tokB.x - tokA.x) * tokEased,
+        y: tokA.y + (tokB.y - tokA.y) * tokEased
       });
     } else {
       tokens.push({ ...tokB });
@@ -205,6 +218,10 @@ export function interpolatePhase(phaseA, phaseB, t) {
   const interpTokenMap = new Map(tokens.map((tok) => [tok.id, tok]));
   const ballA = phaseA?.ball || { x: 50, y: 25, holderTokenId: null };
   const ballB = phaseB?.ball || { x: 50, y: 25, holderTokenId: null };
+  const ballTiming = timings.ball || null;
+  const ballStart = clamp((ballTiming?.startPct ?? 0) / 100, 0, 0.95);
+  const ballEnd = clamp((ballTiming?.endPct ?? 100) / 100, ballStart + 0.05, 1);
+  const ballEased = getLocalEased(clampedT, ballTiming);
 
   const holderA = ballA.holderTokenId || null;
   const holderB = ballB.holderTokenId || null;
@@ -220,32 +237,46 @@ export function interpolatePhase(phaseA, phaseB, t) {
       const offBx = Number.isFinite(ballB.x) ? ballB.x - tokB.x : 0;
       const offBy = Number.isFinite(ballB.y) ? ballB.y - tokB.y : 0;
       ball = {
-        x: heldTok.x + offAx + (offBx - offAx) * eased,
-        y: heldTok.y + offAy + (offBy - offAy) * eased,
+        x: heldTok.x + offAx + (offBx - offAx) * ballEased,
+        y: heldTok.y + offAy + (offBy - offAy) * ballEased,
         holderTokenId: holderA
       };
     } else if (heldTok) {
       ball = { x: heldTok.x, y: heldTok.y, holderTokenId: holderA };
     } else {
       ball = {
-        x: ballA.x + (ballB.x - ballA.x) * eased,
-        y: ballA.y + (ballB.y - ballA.y) * eased,
+        x: ballA.x + (ballB.x - ballA.x) * ballEased,
+        y: ballA.y + (ballB.y - ballA.y) * ballEased,
         holderTokenId: holderA
       };
     }
   } else {
-    const startTok = holderA ? mapA.get(holderA) : null;
-    const endTok = holderB ? mapB.get(holderB) : null;
+    const startTokA = holderA ? mapA.get(holderA) : null;
+    const endTokB = holderB ? mapB.get(holderB) : null;
+    const startTokInterp = holderA ? interpTokenMap.get(holderA) : null;
+    const endTokInterp = holderB ? interpTokenMap.get(holderB) : null;
 
-    const startX = Number.isFinite(ballA.x) ? ballA.x : (startTok ? startTok.x : 50);
-    const startY = Number.isFinite(ballA.y) ? ballA.y : (startTok ? startTok.y : 25);
-    const endX = Number.isFinite(ballB.x) ? ballB.x : (endTok ? endTok.x : startX);
-    const endY = Number.isFinite(ballB.y) ? ballB.y : (endTok ? endTok.y : startY);
+    const offAx = startTokA && Number.isFinite(ballA.x) ? ballA.x - startTokA.x : 0;
+    const offAy = startTokA && Number.isFinite(ballA.y) ? ballA.y - startTokA.y : 0;
+    const offBx = endTokB && Number.isFinite(ballB.x) ? ballB.x - endTokB.x : 0;
+    const offBy = endTokB && Number.isFinite(ballB.y) ? ballB.y - endTokB.y : 0;
+
+    const startX = startTokInterp ? startTokInterp.x + offAx : (Number.isFinite(ballA.x) ? ballA.x : 50);
+    const startY = startTokInterp ? startTokInterp.y + offAy : (Number.isFinite(ballA.y) ? ballA.y : 25);
+    const endX = endTokInterp ? endTokInterp.x + offBx : (Number.isFinite(ballB.x) ? ballB.x : startX);
+    const endY = endTokInterp ? endTokInterp.y + offBy : (Number.isFinite(ballB.y) ? ballB.y : startY);
+
+    const activeHolder =
+      clampedT >= ballEnd && holderB
+        ? holderB
+        : clampedT <= ballStart && holderA
+          ? holderA
+          : null;
 
     ball = {
-      x: startX + (endX - startX) * eased,
-      y: startY + (endY - startY) * eased,
-      holderTokenId: null
+      x: startX + (endX - startX) * ballEased,
+      y: startY + (endY - startY) * ballEased,
+      holderTokenId: activeHolder
     };
   }
 
@@ -645,42 +676,164 @@ export function resolveRosterEntry(token, rosters) {
 }
 
 /**
- * Formats player cap primary & secondary labels for the requested labelMode.
+ * Formats player cap primary, subscript & secondary labels for the requested labelMode & numberingSystem.
  * @param {object} token
  * @param {'positional'|'cap_roster'|'ox'} [labelMode='positional']
  * @param {object} [rosters]
- * @returns {{ primary: string, secondary: string }}
+ * @param {'european'|'american'} [numberingSystem='european']
+ * @returns {{ primary: string, subscript: string, secondary: string }}
  */
-export function formatTokenLabel(token, labelMode = 'positional', rosters = null) {
-  if (!token) return { primary: '', secondary: '' };
+export function formatTokenLabel(
+  token,
+  labelMode = 'positional',
+  rosters = null,
+  numberingSystem = 'european'
+) {
+  if (!token) return { primary: '', subscript: '', secondary: '' };
+
+  const displayPos = mapPositionNumber(token.positionNumber, numberingSystem);
 
   if (labelMode === 'cap_roster') {
     const entry = resolveRosterEntry(token, rosters);
-    const capNumber = entry?.capNumber ?? token.capNumber ?? (token.isGoalie ? 1 : token.positionNumber);
+    const capNumber = entry?.capNumber ?? token.capNumber ?? (token.isGoalie ? 1 : displayPos);
     const playerName = entry?.name ?? token.name ?? '';
     return {
       primary: String(capNumber ?? ''),
+      subscript: '',
       secondary: String(playerName || '')
     };
   }
 
   if (labelMode === 'ox') {
-    if (token.isGoalie) {
-      return {
-        primary: token.team === 'white' ? 'OG' : 'XG',
-        secondary: ''
-      };
-    }
     const prefix = token.team === 'white' ? 'O' : 'X';
     return {
-      primary: `${prefix}${token.positionNumber ?? ''}`,
+      primary: prefix,
+      subscript: token.isGoalie ? 'G' : String(displayPos ?? ''),
       secondary: ''
     };
   }
 
   // Default: 'positional'
   return {
-    primary: token.isGoalie ? 'GK' : String(token.positionNumber ?? ''),
+    primary: token.isGoalie ? 'GK' : String(displayPos ?? ''),
+    subscript: '',
     secondary: ''
   };
+}
+
+function describeMovementToken(tok, rosters, labelMode, numberingSystem) {
+  const lbl = formatTokenLabel(tok, labelMode, rosters, numberingSystem);
+  const roleShort = getPositionRoleShort(tok.positionNumber, numberingSystem);
+  const teamTag = tok.team === 'white' ? 'White' : 'Blue';
+  if (labelMode === 'cap_roster') {
+    return `${teamTag} #${lbl.primary}${lbl.secondary ? ' ' + lbl.secondary : ''}`;
+  }
+  if (labelMode === 'ox') {
+    return `${lbl.primary}${lbl.subscript} (${roleShort})`;
+  }
+  return `${teamTag} ${roleShort}`;
+}
+
+/**
+ * Extracts individual token movements, ball movement, and drawings for a step (`fromPhase -> toPhase`).
+ * @param {object|null} fromPhase
+ * @param {object|null} toPhase
+ * @param {object|null} [rosters]
+ * @param {'positional'|'cap_roster'|'ox'} [labelMode='positional']
+ * @param {'european'|'american'} [numberingSystem='european']
+ * @returns {{ tokenMovements: Array<object>, ballMovement: object|null, drawings: Array<object> }}
+ */
+export function extractStepMovements(
+  fromPhase,
+  toPhase,
+  rosters = null,
+  labelMode = 'positional',
+  numberingSystem = 'european'
+) {
+  const drawings = Array.isArray(toPhase?.drawings) ? toPhase.drawings : [];
+  if (!fromPhase || !toPhase || fromPhase === toPhase) {
+    return { tokenMovements: [], ballMovement: null, drawings };
+  }
+
+  const timings = toPhase.movementTimings && typeof toPhase.movementTimings === 'object'
+    ? toPhase.movementTimings
+    : {};
+
+  const mapA = new Map((fromPhase.tokens || []).map((t) => [t.id, t]));
+  const tokenMovements = [];
+
+  for (const tokB of toPhase.tokens || []) {
+    const tokA = mapA.get(tokB.id);
+    if (!tokA) continue;
+    const dist = Math.hypot(tokB.x - tokA.x, tokB.y - tokA.y);
+    const exclChanged = Boolean(tokA.isExcluded) !== Boolean(tokB.isExcluded);
+    if (dist < 1.2 && !exclChanged) continue;
+
+    const timing = timings[tokB.id] || { startPct: 0, endPct: 100 };
+    const startPct = clamp(Number(timing.startPct ?? 0), 0, 95);
+    const endPct = clamp(Number(timing.endPct ?? 100), startPct + 5, 100);
+
+    let actionLabel = 'Swim / Reposition';
+    if (exclChanged && tokB.isExcluded) actionLabel = 'Excluded -> Box';
+    else if (exclChanged && !tokB.isExcluded) actionLabel = 'Re-enter Pool';
+    else if (toPhase.ball?.holderTokenId === tokB.id && fromPhase.ball?.holderTokenId === tokB.id) {
+      actionLabel = 'Swim with Ball';
+    }
+
+    const lbl = formatTokenLabel(tokB, labelMode, rosters, numberingSystem);
+    tokenMovements.push({
+      key: tokB.id,
+      kind: 'token',
+      tokenId: tokB.id,
+      team: tokB.team,
+      isGoalie: Boolean(tokB.isGoalie),
+      primaryLabel: lbl.primary,
+      subscriptLabel: lbl.subscript,
+      secondaryLabel: lbl.secondary,
+      label: describeMovementToken(tokB, rosters, labelMode, numberingSystem),
+      roleShort: getPositionRoleShort(tokB.positionNumber, numberingSystem),
+      from: { x: tokA.x, y: tokA.y, isExcluded: Boolean(tokA.isExcluded) },
+      to: { x: tokB.x, y: tokB.y, isExcluded: Boolean(tokB.isExcluded) },
+      distance: Math.round(dist * 10) / 10,
+      startPct,
+      endPct,
+      actionLabel
+    });
+  }
+
+  let ballMovement = null;
+  const ballA = fromPhase.ball || { x: 50, y: 25, holderTokenId: null };
+  const ballB = toPhase.ball || { x: 50, y: 25, holderTokenId: null };
+  const ballDist = Math.hypot((ballB.x ?? 50) - (ballA.x ?? 50), (ballB.y ?? 25) - (ballA.y ?? 25));
+  const holderChanged = (ballA.holderTokenId || null) !== (ballB.holderTokenId || null);
+
+  if (holderChanged || (ballDist >= 1.2 && !ballB.holderTokenId)) {
+    const bTiming = timings.ball || { startPct: 0, endPct: 100 };
+    const startPct = clamp(Number(bTiming.startPct ?? 0), 0, 95);
+    const endPct = clamp(Number(bTiming.endPct ?? 100), startPct + 5, 100);
+    const tokFrom = ballA.holderTokenId ? mapA.get(ballA.holderTokenId) : null;
+    const tokTo = ballB.holderTokenId
+      ? (toPhase.tokens || []).find((t) => t.id === ballB.holderTokenId)
+      : null;
+
+    const fromName = tokFrom ? describeMovementToken(tokFrom, rosters, labelMode, numberingSystem) : 'Pool';
+    const toName = tokTo
+      ? describeMovementToken(tokTo, rosters, labelMode, numberingSystem)
+      : (ballB.y <= 3.5 && ballB.x >= 40 && ballB.x <= 60 ? 'Goal Shot' : 'Open Water');
+
+    ballMovement = {
+      key: 'ball',
+      kind: 'ball',
+      label: `Ball: ${fromName} → ${toName}`,
+      fromHolderId: ballA.holderTokenId || null,
+      toHolderId: ballB.holderTokenId || null,
+      from: { x: ballA.x, y: ballA.y },
+      to: { x: ballB.x, y: ballB.y },
+      distance: Math.round(ballDist * 10) / 10,
+      startPct,
+      endPct
+    };
+  }
+
+  return { tokenMovements, ballMovement, drawings };
 }

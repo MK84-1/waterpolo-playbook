@@ -4,15 +4,18 @@ import { createPoolCanvas } from './components/poolCanvas.js';
 import { renderTopBar } from './components/topBar.js';
 import { renderToolDock } from './components/toolDock.js';
 import { renderTimelineBar } from './components/timelineBar.js';
+import { renderMovementInspector } from './components/movementInspector.js';
 import { renderPlaybookDrawer } from './components/playbookDrawer.js';
-import { interpolatePhase } from './utils/geometry.js';
+import { extractStepMovements, interpolatePhase } from './utils/geometry.js';
 import {
   exportPlaybookJson,
   loadPlays,
+  loadPrefs,
   loadRosters,
   openPrintablePlaySheet,
   parsePlaybookJson,
   savePlays,
+  savePrefs,
   saveRosters
 } from './utils/storage.js';
 
@@ -26,6 +29,7 @@ function uid(prefix = 'id') {
 
 const initialPlays = loadPlays(STARTER_PLAYS);
 const initialRosters = loadRosters(DEFAULT_ROSTERS);
+const initialPrefs = loadPrefs();
 const firstPlay = initialPlays[0] || STARTER_PLAYS[0];
 
 const state = {
@@ -40,6 +44,7 @@ const state = {
   view: firstPlay.defaultView || 'half',
   orientation: firstPlay.defaultOrientation || 'vertical',
   labelMode: 'positional',
+  numberingSystem: initialPrefs.numberingSystem || 'european',
   showGuides: true,
   showGhostTrails: true,
   activeTool: 'select',
@@ -57,18 +62,27 @@ const state = {
   drawerOpen: null,
   drawerSearch: '',
   drawerCategory: 'All',
+  inspectorOpen: typeof window !== 'undefined' ? window.innerWidth >= 1240 : false,
+  selectedMovementKey: null,
+  isolateSelectedMovement: false,
+  selectedDrawingId: null,
+  isDirty: false,
+  saveAsRequested: false,
   statusToast: null
 };
 
 let playbackProgress = 0; // 0..1 interpolation between phase i and i+1
 let playbackRafId = null;
+let singleStepStopPhaseIndex = null;
 let lastAnimTs = 0;
 let toastTimerId = null;
 
 const dom = {
+  workspaceMain: document.querySelector('.workspace-main'),
   topBar: document.getElementById('topbar-root'),
   toolDock: document.getElementById('tooldock-root'),
   poolCanvas: document.getElementById('poolcanvas-root'),
+  inspector: document.getElementById('inspector-root'),
   timeline: document.getElementById('timeline-root'),
   drawer: document.getElementById('drawer-root'),
   toast: document.getElementById('toast-root'),
@@ -83,6 +97,26 @@ function getActivePlay() {
     state.activePlayId = play.id;
   }
   return play;
+}
+
+function getStepPair(play, activePhaseIndex) {
+  const phases = Array.isArray(play?.phases) ? play.phases : [];
+  if (phases.length === 0) {
+    return { phases, fromIdx: 0, toIdx: 0, fromPhase: null, toPhase: null };
+  }
+  if (phases.length === 1) {
+    return { phases, fromIdx: 0, toIdx: 0, fromPhase: phases[0], toPhase: phases[0] };
+  }
+  const activeIdx = Math.max(0, Math.min(activePhaseIndex ?? 0, phases.length - 1));
+  const fromIdx = activeIdx === 0 ? 0 : activeIdx - 1;
+  const toIdx = activeIdx === 0 ? 1 : activeIdx;
+  return {
+    phases,
+    fromIdx,
+    toIdx,
+    fromPhase: phases[fromIdx],
+    toPhase: phases[toIdx]
+  };
 }
 
 function showToast(message) {
@@ -114,6 +148,7 @@ function syncBodyAttributes() {
 function stopPlayback() {
   state.isPlaying = false;
   playbackProgress = 0;
+  singleStepStopPhaseIndex = null;
   if (playbackRafId) {
     cancelAnimationFrame(playbackRafId);
     playbackRafId = null;
@@ -129,6 +164,19 @@ function getRenderStateSnapshot() {
   const currentPhase = phases[safeIdx] || null;
   const prevPhase = safeIdx > 0 ? phases[safeIdx - 1] : null;
   const nextPhase = safeIdx < phases.length - 1 ? phases[safeIdx + 1] : (state.loopPlayback ? phases[0] : null);
+  const { fromPhase: movementFromPhase, toPhase: movementToPhase } = getStepPair(activePlay, safeIdx);
+
+  let stepMovementCount = 0;
+  if (phases.length > 1 && movementFromPhase && movementToPhase) {
+    const extracted = extractStepMovements(
+      movementFromPhase,
+      movementToPhase,
+      state.rosters,
+      state.labelMode,
+      state.numberingSystem
+    );
+    stepMovementCount = extracted.tokenMovements.length + (extracted.ballMovement ? 1 : 0);
+  }
 
   let interpolatedTokens = currentPhase?.tokens || [];
   let interpolatedBall = currentPhase?.ball || { x: 50, y: 25, holderTokenId: null };
@@ -144,6 +192,9 @@ function getRenderStateSnapshot() {
     activePlay,
     phase: currentPhase,
     prevPhase,
+    movementFromPhase,
+    movementToPhase,
+    stepMovementCount,
     interpolatedTokens,
     interpolatedBall
   };
@@ -167,9 +218,13 @@ function renderCanvasOnly(snapshot = getRenderStateSnapshot()) {
 function renderAll() {
   syncBodyAttributes();
   const snapshot = getRenderStateSnapshot();
+  if (dom.workspaceMain) {
+    dom.workspaceMain.classList.toggle('has-inspector', Boolean(snapshot.inspectorOpen));
+  }
   renderTopBar(dom.topBar, snapshot, actions);
   renderToolDock(dom.toolDock, snapshot, actions);
   renderCanvasOnly(snapshot);
+  renderMovementInspector(dom.inspector, snapshot, actions);
   renderTimelineBar(dom.timeline, snapshot, actions);
   renderPlaybookDrawer(dom.drawer, snapshot, actions);
 }
@@ -181,7 +236,7 @@ function startPlaybackLoop() {
     return;
   }
 
-  if (state.activePhaseIndex >= play.phases.length - 1 && !state.loopPlayback) {
+  if (singleStepStopPhaseIndex === null && state.activePhaseIndex >= play.phases.length - 1 && !state.loopPlayback) {
     state.activePhaseIndex = 0;
   }
 
@@ -204,10 +259,20 @@ function startPlaybackLoop() {
     lastAnimTs = now;
 
     const currentPhase = phases[state.activePhaseIndex];
-    const phaseDuration = Math.max(700, Number(currentPhase?.durationMs || 2200));
+    const nextPhase =
+      state.activePhaseIndex < phases.length - 1
+        ? phases[state.activePhaseIndex + 1]
+        : (state.loopPlayback ? phases[0] : null);
+    const phaseDuration = Math.max(600, Number(nextPhase?.durationMs || currentPhase?.durationMs || 2200));
     playbackProgress += (dt * state.playbackSpeed) / phaseDuration;
 
     if (playbackProgress >= 1) {
+      if (singleStepStopPhaseIndex !== null) {
+        state.activePhaseIndex = Math.max(0, Math.min(singleStepStopPhaseIndex, phases.length - 1));
+        stopPlayback();
+        renderAll();
+        return;
+      }
       if (state.activePhaseIndex < phases.length - 1) {
         state.activePhaseIndex += 1;
         playbackProgress = 0;
@@ -275,6 +340,10 @@ const actions = {
     state.view = found.defaultView || 'half';
     state.orientation = found.defaultOrientation || 'vertical';
     state.telestratorStrokes = [];
+    state.selectedMovementKey = null;
+    state.isolateSelectedMovement = false;
+    state.selectedDrawingId = null;
+    state.isDirty = false;
     renderAll();
   },
 
@@ -295,7 +364,7 @@ const actions = {
   onPrintPlay() {
     const play = getActivePlay();
     if (!play) return;
-    const res = openPrintablePlaySheet(play, state.rosters);
+    const res = openPrintablePlaySheet(play, state.rosters, state.numberingSystem);
     if (res && !res.ok) {
       showToast(res.message || 'Pop-up blocked: allow pop-ups to print the play sheet.');
     }
@@ -320,6 +389,11 @@ const actions = {
     state.plays.unshift(newPlay);
     state.activePlayId = newPlay.id;
     state.activePhaseIndex = 0;
+    state.selectedMovementKey = null;
+    state.isolateSelectedMovement = false;
+    state.selectedDrawingId = null;
+    state.isDirty = false;
+    state.saveAsRequested = false;
     persistAllPlays();
     showToast(`Saved "${newPlay.title}" & pinned to Quick-Deck.`);
     renderAll();
@@ -336,6 +410,10 @@ const actions = {
     state.plays.unshift(copy);
     state.activePlayId = copy.id;
     state.activePhaseIndex = 0;
+    state.selectedMovementKey = null;
+    state.isolateSelectedMovement = false;
+    state.selectedDrawingId = null;
+    state.isDirty = false;
     persistAllPlays();
     showToast(`Duplicated "${orig.title}".`);
     renderAll();
@@ -349,6 +427,10 @@ const actions = {
     if (state.activePlayId === removed.id) {
       state.activePlayId = state.plays[0].id;
       state.activePhaseIndex = 0;
+      state.selectedMovementKey = null;
+      state.isolateSelectedMovement = false;
+      state.selectedDrawingId = null;
+      state.isDirty = false;
     }
     persistAllPlays();
     showToast(`Deleted "${removed.title}".`);
@@ -386,6 +468,10 @@ const actions = {
     }
     state.activePlayId = importedPlays[0].id;
     state.activePhaseIndex = 0;
+    state.selectedMovementKey = null;
+    state.isolateSelectedMovement = false;
+    state.selectedDrawingId = null;
+    state.isDirty = false;
     persistAllPlays();
     showToast(`Imported ${importedPlays.length} play(s).`);
     renderAll();
@@ -434,8 +520,12 @@ const actions = {
     const play = getActivePlay();
     const phase = play?.phases?.[state.activePhaseIndex];
     if (phase && phase.drawings.length > 0) {
-      phase.drawings.pop();
+      const removed = phase.drawings.pop();
+      if (removed && state.selectedDrawingId === removed.id) {
+        state.selectedDrawingId = null;
+      }
       play.updatedAt = new Date().toISOString();
+      state.isDirty = true;
       persistAllPlays();
       renderAll();
     }
@@ -452,6 +542,7 @@ const actions = {
     const play = getActivePlay();
     if (play) {
       play.defaultView = state.view;
+      state.isDirty = true;
       persistAllPlays();
     }
     renderAll();
@@ -462,6 +553,7 @@ const actions = {
     const play = getActivePlay();
     if (play) {
       play.defaultOrientation = state.orientation;
+      state.isDirty = true;
       persistAllPlays();
     }
     renderAll();
@@ -482,6 +574,59 @@ const actions = {
     const nextIdx = (order.indexOf(state.labelMode) + 1) % order.length;
     state.labelMode = order[nextIdx];
     renderAll();
+  },
+
+  onSetNumberingSystem(system) {
+    state.numberingSystem = system === 'american' ? 'american' : 'european';
+    savePrefs({ numberingSystem: state.numberingSystem });
+    showToast(
+      `Numbering set to ${state.numberingSystem === 'american' ? 'American (1–6 L→R)' : 'European (1–6 R→L)'}.`
+    );
+    renderAll();
+  },
+
+  onRenameActivePlay(title) {
+    const play = getActivePlay();
+    if (!play) return;
+    const cleaned = String(title ?? '').trim();
+    if (!cleaned) return;
+    if (play.title !== cleaned) {
+      play.title = cleaned;
+      play.updatedAt = new Date().toISOString();
+      state.isDirty = true;
+      persistAllPlays();
+      renderTopBar(dom.topBar, getRenderStateSnapshot(), actions);
+      if (state.drawerOpen === 'library') {
+        renderPlaybookDrawer(dom.drawer, getRenderStateSnapshot(), actions);
+      }
+    }
+  },
+
+  onExplicitSavePlay() {
+    const play = getActivePlay();
+    if (!play) return;
+    const titleInput = dom.topBar?.querySelector('[data-role="play-title-input"]');
+    const typedTitle = titleInput?.value?.trim();
+    if (typedTitle) {
+      play.title = typedTitle;
+    } else if (!play.title || !play.title.trim()) {
+      play.title = 'Untitled Play';
+    }
+    play.updatedAt = new Date().toISOString();
+    persistAllPlays();
+    state.isDirty = false;
+    showToast(`Saved "${play.title}".`);
+    renderAll();
+  },
+
+  onOpenSaveAs() {
+    state.saveAsRequested = true;
+    state.drawerOpen = 'library';
+    renderAll();
+  },
+
+  onClearSaveAsFlag() {
+    state.saveAsRequested = false;
   },
 
   onApplyPreset(presetId) {
@@ -507,7 +652,7 @@ const actions = {
       pinnedToQuickDeck: false,
       tags: [preset.id],
       summary: preset.description,
-      phases: [{ ...freshPhase, id: uid('phase'), name: '1. Setup' }],
+      phases: [{ ...freshPhase, id: uid('phase'), name: '1. Setup', movementTimings: {} }],
       updatedAt: new Date().toISOString()
     };
     state.plays.unshift(customPlay);
@@ -515,6 +660,10 @@ const actions = {
     state.activePhaseIndex = 0;
     state.view = preset.recommendedView || 'half';
     state.telestratorStrokes = [];
+    state.selectedMovementKey = null;
+    state.isolateSelectedMovement = false;
+    state.selectedDrawingId = null;
+    state.isDirty = false;
     persistAllPlays();
     showToast(`Loaded "${preset.shortLabel}" preset — drag caps & click + Phase to animate.`);
     renderAll();
@@ -525,8 +674,23 @@ const actions = {
       stopPlayback();
       renderAll();
     } else {
+      singleStepStopPhaseIndex = null;
       startPlaybackLoop();
     }
+  },
+
+  onPreviewSingleStep() {
+    const play = getActivePlay();
+    const phases = play?.phases || [];
+    const { fromIdx, toIdx } = getStepPair(play, state.activePhaseIndex);
+    if (phases.length <= 1 || fromIdx === toIdx) {
+      showToast('Add at least 2 phases to preview a step.');
+      return;
+    }
+    stopPlayback();
+    state.activePhaseIndex = fromIdx;
+    singleStepStopPhaseIndex = toIdx;
+    startPlaybackLoop();
   },
 
   onSelectPhase(index) {
@@ -534,6 +698,8 @@ const actions = {
     if (!play) return;
     stopPlayback();
     state.activePhaseIndex = Math.max(0, Math.min(index, play.phases.length - 1));
+    state.selectedMovementKey = null;
+    state.selectedDrawingId = null;
     renderAll();
   },
 
@@ -549,6 +715,8 @@ const actions = {
       next = Math.max(0, Math.min(len - 1, next));
     }
     state.activePhaseIndex = next;
+    state.selectedMovementKey = null;
+    state.selectedDrawingId = null;
     renderAll();
   },
 
@@ -561,10 +729,14 @@ const actions = {
     cloned.id = uid('phase');
     cloned.name = `${play.phases.length + 1}. Next Step`;
     cloned.drawings = [];
+    cloned.movementTimings = {};
     cloned.coachingCues = 'Drag caps/ball to their next positions and add arrows for this phase.';
     play.phases.splice(state.activePhaseIndex + 1, 0, cloned);
     state.activePhaseIndex += 1;
+    state.selectedMovementKey = null;
+    state.selectedDrawingId = null;
     play.updatedAt = new Date().toISOString();
+    state.isDirty = true;
     persistAllPlays();
     renderAll();
   },
@@ -579,7 +751,10 @@ const actions = {
     cloned.name = `${curr.name} (Copy)`;
     play.phases.splice(state.activePhaseIndex + 1, 0, cloned);
     state.activePhaseIndex += 1;
+    state.selectedMovementKey = null;
+    state.selectedDrawingId = null;
     play.updatedAt = new Date().toISOString();
+    state.isDirty = true;
     persistAllPlays();
     renderAll();
   },
@@ -590,7 +765,10 @@ const actions = {
     stopPlayback();
     play.phases.splice(index, 1);
     state.activePhaseIndex = Math.max(0, Math.min(state.activePhaseIndex, play.phases.length - 1));
+    state.selectedMovementKey = null;
+    state.selectedDrawingId = null;
     play.updatedAt = new Date().toISOString();
+    state.isDirty = true;
     persistAllPlays();
     renderAll();
   },
@@ -600,7 +778,10 @@ const actions = {
     if (!play || !play.phases[index]) return;
     play.phases[index].name = name;
     play.updatedAt = new Date().toISOString();
+    state.isDirty = true;
     persistAllPlays();
+    renderTopBar(dom.topBar, getRenderStateSnapshot(), actions);
+    renderMovementInspector(dom.inspector, getRenderStateSnapshot(), actions);
   },
 
   onUpdateCoachingCues(index, text) {
@@ -608,7 +789,280 @@ const actions = {
     if (!play || !play.phases[index]) return;
     play.phases[index].coachingCues = text;
     play.updatedAt = new Date().toISOString();
+    state.isDirty = true;
     persistAllPlays();
+    renderTopBar(dom.topBar, getRenderStateSnapshot(), actions);
+  },
+
+  onToggleInspector(forceBool) {
+    state.inspectorOpen = typeof forceBool === 'boolean' ? forceBool : !state.inspectorOpen;
+    renderAll();
+  },
+
+  onSelectMovement(key) {
+    state.selectedMovementKey = state.selectedMovementKey === key ? null : (key || null);
+    renderAll();
+  },
+
+  onToggleIsolateMovement() {
+    state.isolateSelectedMovement = !state.isolateSelectedMovement;
+    renderAll();
+  },
+
+  onUpdateStepDuration(deltaMs) {
+    const play = getActivePlay();
+    const { phases, toPhase } = getStepPair(play, state.activePhaseIndex);
+    if (!play || !toPhase || phases.length <= 1) return;
+    const curr = Number(toPhase.durationMs || 2200);
+    toPhase.durationMs = Math.max(600, Math.min(8000, curr + Number(deltaMs || 0)));
+    play.updatedAt = new Date().toISOString();
+    state.isDirty = true;
+    persistAllPlays();
+    renderAll();
+  },
+
+  onUpdateMovementTiming(key, startPct, endPct) {
+    const play = getActivePlay();
+    const { toPhase } = getStepPair(play, state.activePhaseIndex);
+    if (!play || !toPhase || !key) return;
+    const s = Math.max(0, Math.min(95, Math.round(Number(startPct ?? 0))));
+    const e = Math.max(s + 5, Math.min(100, Math.round(Number(endPct ?? 100))));
+    if (!toPhase.movementTimings || typeof toPhase.movementTimings !== 'object') {
+      toPhase.movementTimings = {};
+    }
+    if (s === 0 && e === 100) {
+      delete toPhase.movementTimings[key];
+    } else {
+      toPhase.movementTimings[key] = { startPct: s, endPct: e };
+    }
+    play.updatedAt = new Date().toISOString();
+    state.isDirty = true;
+    persistAllPlays();
+
+    const activeEl = document.activeElement;
+    const draggingSlider =
+      dom.inspector &&
+      activeEl &&
+      dom.inspector.contains(activeEl) &&
+      activeEl.matches('[data-timing-input]');
+
+    if (draggingSlider) {
+      const row = activeEl.closest('.mi-row');
+      if (row) {
+        const fill = row.querySelector('.mi-gantt-fill');
+        if (fill) {
+          fill.style.left = `${s}%`;
+          fill.style.width = `${Math.max(5, e - s)}%`;
+        }
+        const labels = row.querySelectorAll('.mi-slider-label strong');
+        if (labels[0]) labels[0].textContent = `${s}%`;
+        if (labels[1]) labels[1].textContent = `${e}%`;
+        const sub = row.querySelector('.mi-row-sub');
+        if (sub) {
+          sub.textContent = sub.textContent.replace(/\d+%\s*–\s*\d+%/, `${s}% – ${e}%`);
+        }
+      }
+      renderTopBar(dom.topBar, getRenderStateSnapshot(), actions);
+    } else {
+      renderAll();
+    }
+  },
+
+  onRevertMovement(key) {
+    const play = getActivePlay();
+    const { phases, fromIdx, toIdx, fromPhase, toPhase } = getStepPair(play, state.activePhaseIndex);
+    if (!play || phases.length <= 1 || !fromPhase || !toPhase || fromIdx === toIdx || !key) return;
+
+    if (key === 'ball') {
+      toPhase.ball = cloneData(fromPhase.ball);
+    } else {
+      const srcTok = fromPhase.tokens?.find((t) => t.id === key);
+      const dstTok = toPhase.tokens?.find((t) => t.id === key);
+      if (!srcTok || !dstTok) return;
+      dstTok.x = srcTok.x;
+      dstTok.y = srcTok.y;
+      dstTok.isExcluded = Boolean(srcTok.isExcluded);
+      if (toPhase.ball?.holderTokenId === key) {
+        toPhase.ball.x = dstTok.x;
+        toPhase.ball.y = dstTok.y;
+      }
+    }
+
+    if (toPhase.movementTimings) {
+      delete toPhase.movementTimings[key];
+    }
+    state.selectedMovementKey = null;
+    state.isolateSelectedMovement = false;
+    play.updatedAt = new Date().toISOString();
+    state.isDirty = true;
+    persistAllPlays();
+    showToast('Reverted movement in this step.');
+    renderAll();
+  },
+
+  onMoveMovementToStep(key, dir) {
+    const play = getActivePlay();
+    const { phases, fromIdx, toIdx, fromPhase, toPhase } = getStepPair(play, state.activePhaseIndex);
+    if (!play || phases.length <= 1 || !fromPhase || !toPhase || fromIdx === toIdx || !key) return;
+
+    const timingCopy = toPhase.movementTimings?.[key] ? { ...toPhase.movementTimings[key] } : null;
+
+    if (dir < 0) {
+      if (fromIdx <= 0) return;
+      if (key === 'ball') {
+        fromPhase.ball = cloneData(toPhase.ball);
+      } else {
+        const srcTok = fromPhase.tokens?.find((t) => t.id === key);
+        const dstTok = toPhase.tokens?.find((t) => t.id === key);
+        if (!srcTok || !dstTok) return;
+        srcTok.x = dstTok.x;
+        srcTok.y = dstTok.y;
+        srcTok.isExcluded = Boolean(dstTok.isExcluded);
+        if (fromPhase.ball?.holderTokenId === key) {
+          fromPhase.ball.x = srcTok.x;
+          fromPhase.ball.y = srcTok.y;
+        }
+      }
+      if (timingCopy) {
+        fromPhase.movementTimings = fromPhase.movementTimings || {};
+        fromPhase.movementTimings[key] = timingCopy;
+      }
+      if (toPhase.movementTimings) {
+        delete toPhase.movementTimings[key];
+      }
+      state.activePhaseIndex = fromIdx;
+      state.selectedMovementKey = key;
+      play.updatedAt = new Date().toISOString();
+      state.isDirty = true;
+      persistAllPlays();
+      showToast('Moved movement into previous step.');
+      renderAll();
+      return;
+    }
+
+    // Move into next step (creating a new trailing phase if needed)
+    let targetIdx = toIdx + 1;
+    if (toIdx >= phases.length - 1) {
+      const appended = cloneData(toPhase);
+      appended.id = uid('phase');
+      appended.name = `${phases.length + 1}. Next Step`;
+      appended.drawings = [];
+      appended.movementTimings = {};
+      phases.splice(toIdx + 1, 0, appended);
+      targetIdx = toIdx + 1;
+    }
+
+    if (key === 'ball') {
+      toPhase.ball = cloneData(fromPhase.ball);
+    } else {
+      const srcTok = fromPhase.tokens?.find((t) => t.id === key);
+      const dstTok = toPhase.tokens?.find((t) => t.id === key);
+      if (!srcTok || !dstTok) return;
+      dstTok.x = srcTok.x;
+      dstTok.y = srcTok.y;
+      dstTok.isExcluded = Boolean(srcTok.isExcluded);
+      if (toPhase.ball?.holderTokenId === key) {
+        toPhase.ball.x = dstTok.x;
+        toPhase.ball.y = dstTok.y;
+      }
+    }
+
+    if (timingCopy) {
+      phases[targetIdx].movementTimings = phases[targetIdx].movementTimings || {};
+      phases[targetIdx].movementTimings[key] = timingCopy;
+    }
+    if (toPhase.movementTimings) {
+      delete toPhase.movementTimings[key];
+    }
+
+    state.activePhaseIndex = targetIdx;
+    state.selectedMovementKey = key;
+    play.updatedAt = new Date().toISOString();
+    state.isDirty = true;
+    persistAllPlays();
+    showToast('Moved movement into next step.');
+    renderAll();
+  },
+
+  onSplitMovementToNewStep(key) {
+    const play = getActivePlay();
+    const { phases, fromIdx, toIdx, fromPhase, toPhase } = getStepPair(play, state.activePhaseIndex);
+    if (!play || phases.length <= 1 || !fromPhase || !toPhase || fromIdx === toIdx || !key) return;
+
+    const splitPhase = cloneData(toPhase);
+    splitPhase.id = uid('phase');
+    splitPhase.name = `${toIdx + 1}b. Split Step`;
+    splitPhase.drawings = [];
+
+    if (key === 'ball') {
+      splitPhase.ball = cloneData(fromPhase.ball);
+    } else {
+      const srcTok = fromPhase.tokens?.find((t) => t.id === key);
+      const splitTok = splitPhase.tokens?.find((t) => t.id === key);
+      if (!srcTok || !splitTok) return;
+      splitTok.x = srcTok.x;
+      splitTok.y = srcTok.y;
+      splitTok.isExcluded = Boolean(srcTok.isExcluded);
+      if (splitPhase.ball?.holderTokenId === key) {
+        splitPhase.ball.x = splitTok.x;
+        splitPhase.ball.y = splitTok.y;
+      }
+    }
+
+    const timingCopy = toPhase.movementTimings?.[key] ? { ...toPhase.movementTimings[key] } : null;
+    if (splitPhase.movementTimings) {
+      delete splitPhase.movementTimings[key];
+    }
+    toPhase.movementTimings = timingCopy ? { [key]: timingCopy } : {};
+
+    phases.splice(toIdx, 0, splitPhase);
+    state.activePhaseIndex = toIdx + 1;
+    state.selectedMovementKey = key;
+    play.updatedAt = new Date().toISOString();
+    state.isDirty = true;
+    persistAllPlays();
+    showToast('Split movement into its own new step.');
+    renderAll();
+  },
+
+  onSelectDrawing(drawingId) {
+    state.selectedDrawingId = state.selectedDrawingId === drawingId ? null : (drawingId || null);
+    renderAll();
+  },
+
+  onRemovePhaseDrawing(drawingId) {
+    const play = getActivePlay();
+    const phase = play?.phases?.[state.activePhaseIndex];
+    if (!play || !phase) return;
+    phase.drawings = (phase.drawings || []).filter((d) => d.id !== drawingId);
+    if (state.selectedDrawingId === drawingId) {
+      state.selectedDrawingId = null;
+    }
+    play.updatedAt = new Date().toISOString();
+    state.isDirty = true;
+    persistAllPlays();
+    renderAll();
+  },
+
+  onMoveDrawingToStep(drawingId, dir) {
+    const play = getActivePlay();
+    const phases = play?.phases || [];
+    const fromIdx = state.activePhaseIndex;
+    const toIdx = fromIdx + (dir < 0 ? -1 : 1);
+    if (!play || toIdx < 0 || toIdx >= phases.length) return;
+    const srcDrawings = phases[fromIdx]?.drawings || [];
+    const dIdx = srcDrawings.findIndex((d) => d.id === drawingId);
+    if (dIdx === -1) return;
+    const [drawing] = srcDrawings.splice(dIdx, 1);
+    phases[toIdx].drawings = phases[toIdx].drawings || [];
+    phases[toIdx].drawings.push(drawing);
+    state.activePhaseIndex = toIdx;
+    state.selectedDrawingId = drawing.id;
+    play.updatedAt = new Date().toISOString();
+    state.isDirty = true;
+    persistAllPlays();
+    showToast(`Moved tactical arrow to Phase ${toIdx + 1}.`);
+    renderAll();
   },
 
   onSetSpeed(speed) {
@@ -660,7 +1114,12 @@ poolCanvasController = createPoolCanvas(dom.poolCanvas, {
       phase.ball.y = y;
     }
     play.updatedAt = new Date().toISOString();
+    state.isDirty = true;
     persistAllPlays();
+    const snapshot = getRenderStateSnapshot();
+    renderTopBar(dom.topBar, snapshot, actions);
+    renderTimelineBar(dom.timeline, snapshot, actions);
+    renderMovementInspector(dom.inspector, snapshot, actions);
   },
 
   onMoveBall(x, y, holderTokenId) {
@@ -669,7 +1128,12 @@ poolCanvasController = createPoolCanvas(dom.poolCanvas, {
     if (!phase) return;
     phase.ball = { x, y, holderTokenId: holderTokenId || null };
     play.updatedAt = new Date().toISOString();
+    state.isDirty = true;
     persistAllPlays();
+    const snapshot = getRenderStateSnapshot();
+    renderTopBar(dom.topBar, snapshot, actions);
+    renderTimelineBar(dom.timeline, snapshot, actions);
+    renderMovementInspector(dom.inspector, snapshot, actions);
   },
 
   onAddDrawing(drawing) {
@@ -678,6 +1142,7 @@ poolCanvasController = createPoolCanvas(dom.poolCanvas, {
     if (!phase) return;
     phase.drawings.push(drawing);
     play.updatedAt = new Date().toISOString();
+    state.isDirty = true;
     persistAllPlays();
     renderAll();
   },
@@ -697,7 +1162,11 @@ poolCanvasController = createPoolCanvas(dom.poolCanvas, {
     const phase = play?.phases?.[state.activePhaseIndex];
     if (!phase) return;
     phase.drawings = phase.drawings.filter((d) => d.id !== drawingId);
+    if (state.selectedDrawingId === drawingId) {
+      state.selectedDrawingId = null;
+    }
     play.updatedAt = new Date().toISOString();
+    state.isDirty = true;
     persistAllPlays();
     renderAll();
   },
@@ -722,6 +1191,7 @@ poolCanvasController = createPoolCanvas(dom.poolCanvas, {
       showToast(`Cap #${tok.capNumber} re-entered the pool.`);
     }
     play.updatedAt = new Date().toISOString();
+    state.isDirty = true;
     persistAllPlays();
     renderAll();
   }

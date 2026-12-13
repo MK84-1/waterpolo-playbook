@@ -1,4 +1,4 @@
-const CACHE_NAME = 'aquatactics-wp-v3';
+const CACHE_NAME = 'aquatactics-wp-v4';
 const ASSETS = [
   './',
   './index.html',
@@ -15,6 +15,7 @@ const ASSETS = [
   './src/components/topBar.js',
   './src/components/toolDock.js',
   './src/components/timelineBar.js',
+  './src/components/movementInspector.js',
   './src/components/playbookDrawer.js'
 ];
 

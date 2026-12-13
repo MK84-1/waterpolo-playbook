@@ -44,6 +44,14 @@ function ensureTopBarEvents(el) {
     const action = btn.dataset.action;
     if (action === 'select-play') {
       actions.onSelectPlay?.(btn.dataset.playId);
+    } else if (action === 'save-play') {
+      actions.onExplicitSavePlay?.();
+    } else if (action === 'save-as-play') {
+      actions.onOpenSaveAs?.();
+    } else if (action === 'toggle-pin-active') {
+      if (state?.activePlay?.id) {
+        actions.onTogglePinPlay?.(state.activePlay.id);
+      }
     } else if (action === 'timer') {
       actions.onTimerAction?.(btn.dataset.timer);
     } else if (action === 'set-mode') {
@@ -58,6 +66,29 @@ function ensureTopBarEvents(el) {
       actions.onPrintPlay?.();
     }
   });
+
+  el.addEventListener('input', (event) => {
+    const target = event.target;
+    if (!target.matches('[data-role="play-title-input"]')) return;
+    const { actions } = el._ctx || {};
+    actions?.onRenameActivePlay?.(target.value);
+  });
+
+  el.addEventListener('keydown', (event) => {
+    const target = event.target;
+    if (!target.matches('[data-role="play-title-input"]')) return;
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      target.blur();
+      el._ctx?.actions?.onExplicitSavePlay?.();
+      return;
+    }
+    if (event.key !== 'Escape') {
+      event.stopPropagation();
+    } else {
+      target.blur();
+    }
+  });
 }
 
 function buildTopBarShell(el) {
@@ -70,7 +101,26 @@ function buildTopBarShell(el) {
             <span class="brand-name">AquaTactics</span>
             <span class="brand-situation-badge" data-role="situation-badge"></span>
           </div>
-          <div class="brand-active-play" data-role="active-play-title"></div>
+          <div class="brand-play-edit-row">
+            <input
+              type="text"
+              class="brand-play-title-input"
+              data-role="play-title-input"
+              placeholder="Play title..."
+              aria-label="Edit active play name"
+              title="Click to rename active play"
+            />
+            <button type="button" class="brand-action-btn brand-save-btn" data-action="save-play" data-role="save-play-btn" title="Save play changes">
+              ${getIconSvg('save', 13)}
+              <span data-role="save-play-label">Saved</span>
+            </button>
+            <button type="button" class="brand-action-btn" data-action="save-as-play" title="Save a copy under a new name">
+              <span>Save As</span>
+            </button>
+            <button type="button" class="brand-action-btn brand-pin-btn" data-action="toggle-pin-active" data-role="pin-active-btn" title="Pin / Unpin active play to Quick-Deck">
+              ${getIconSvg('pin', 13)}
+            </button>
+          </div>
         </div>
       </div>
 
@@ -141,7 +191,7 @@ function buildTopBarShell(el) {
 }
 
 /**
- * Renders the top navigation bar, Timeout Quick-Deck, timers, and mode/utility controls.
+ * Renders the top navigation bar, inline play rename/save controls, Timeout Quick-Deck, timers, and mode/utility controls.
  * @param {HTMLElement} el
  * @param {object} state
  * @param {object} actions
@@ -160,21 +210,44 @@ export function renderTopBar(el, state, actions) {
   const activePlay = state?.activePlay || plays[0] || null;
   const activePlayId = activePlay?.id || '';
 
-  // 1. Brand active play title & situation badge
-  const titleEl = el.querySelector('[data-role="active-play-title"]');
+  // 1. Brand active play title input, Save state, Pin toggle & situation badge
+  const titleInput = el.querySelector('[data-role="play-title-input"]');
   const sitEl = el.querySelector('[data-role="situation-badge"]');
-  const playTitle = activePlay?.title || 'Untitled Tactical Board';
+  const playTitle = activePlay?.title || '';
   const playSituation = activePlay?.situation || activePlay?.category || '';
 
-  if (titleEl && titleEl.textContent !== playTitle) {
-    titleEl.textContent = playTitle;
-    titleEl.title = playTitle;
+  if (titleInput) {
+    if (titleInput.dataset.playId !== activePlayId) {
+      titleInput.dataset.playId = activePlayId;
+      titleInput.value = playTitle;
+    } else if (document.activeElement !== titleInput && titleInput.value !== playTitle) {
+      titleInput.value = playTitle;
+    }
   }
   if (sitEl) {
     if (sitEl.textContent !== playSituation) {
       sitEl.textContent = playSituation;
     }
     sitEl.hidden = !playSituation;
+  }
+
+  const saveBtn = el.querySelector('[data-role="save-play-btn"]');
+  const saveLabelEl = el.querySelector('[data-role="save-play-label"]');
+  const isDirty = Boolean(state?.isDirty);
+  if (saveBtn) {
+    saveBtn.classList.toggle('is-dirty', isDirty);
+    saveBtn.classList.toggle('is-saved', !isDirty);
+  }
+  if (saveLabelEl) {
+    saveLabelEl.textContent = isDirty ? 'Save' : 'Saved ✓';
+  }
+
+  const pinActiveBtn = el.querySelector('[data-role="pin-active-btn"]');
+  if (pinActiveBtn) {
+    const isPinned = Boolean(activePlay?.pinnedToQuickDeck);
+    pinActiveBtn.classList.toggle('is-pinned', isPinned);
+    pinActiveBtn.setAttribute('aria-pressed', String(isPinned));
+    pinActiveBtn.title = isPinned ? 'Pinned to Quick-Deck (tap to unpin)' : 'Pin to Quick-Deck';
   }
 
   // 2. Timeout Quick-Deck strip (preserve horizontal scroll across updates)
