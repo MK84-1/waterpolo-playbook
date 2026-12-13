@@ -110,7 +110,7 @@ for (const file of files) {
     const excl = (ph) => (ph.tokens || []).filter((t) => t.isExcluded).map((t) => t.id).sort().join(',');
     const first = excl(play.phases[0]);
     if (play.phases.some((ph) => excl(ph) !== first)) warnings.push(`${tag} excluded players change between phases`);
-    if (/6v5|5v6/.test(`${play.category} ${play.situation}`) && !first) {
+    if ((play.category === "6v5 Man-Up" || play.category === "5v6 Man-Down") && !first) {
       errors.push(`${tag} man-up/man-down play has no excluded player`);
     }
   }
