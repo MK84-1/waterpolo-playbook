@@ -3,7 +3,7 @@
  * and Print-Ready Storyboard Sheet Generator for AquaTactics Water Polo Playbook.
  */
 
-import { getPositionRoleShort } from '../types/constants.js';
+import { getPositionRoleShort, inferPlayNumberingLayout } from '../types/constants.js';
 
 const STORAGE_KEYS = {
   PLAYS: 'aquatactics.wp.plays.v1',
@@ -208,6 +208,10 @@ function sanitizePlay(play, index) {
     title: String(play.title || `Imported Play ${index + 1}`).slice(0, 120),
     category: String(play.category || '6v6 Offense'),
     situation: String(play.situation || '6v6 Even Strength'),
+    numberingLayout:
+      play.numberingLayout === '6v5' || play.numberingLayout === '6v6'
+        ? play.numberingLayout
+        : inferPlayNumberingLayout(play),
     defaultView: play.defaultView === 'full' ? 'full' : 'half',
     defaultOrientation: play.defaultOrientation === 'horizontal' ? 'horizontal' : 'vertical',
     pinnedToQuickDeck: Boolean(play.pinnedToQuickDeck),
@@ -744,14 +748,24 @@ function renderPhasePrintSvg(phase, play, rosters) {
  * @param {object} rosters
  * @returns {string}
  */
-export function buildPrintablePlaySheetHtml(play, rosters, numberingSystem = 'european') {
+export function buildPrintablePlaySheetHtml(
+  play,
+  rosters,
+  numberingSystem = 'european',
+  numberingLayout = null
+) {
   const safeRosters = sanitizeRosters(rosters) || {
     whiteName: 'Home (White)',
     blueName: 'Opponent (Blue)',
     white: [],
     blue: []
   };
-  const systemLabel = numberingSystem === 'american' ? 'US 1–6' : 'EU 1–6';
+  const layout =
+    numberingLayout === '6v5' || numberingLayout === '6v6'
+      ? numberingLayout
+      : inferPlayNumberingLayout(play);
+  const systemPrefix = numberingSystem === 'american' ? 'US' : 'EU';
+  const systemLabel = `${systemPrefix} ${layout === '6v5' ? '6v5 (4-2)' : '6v6'}`;
 
   const phasesHtml = (play.phases || [])
     .map(
@@ -776,7 +790,7 @@ export function buildPrintablePlaySheetHtml(play, rosters, numberingSystem = 'eu
   const formatRosterLine = (players) =>
     players
       .map((p) => {
-        const role = getPositionRoleShort(p.positionNumber, numberingSystem);
+        const role = getPositionRoleShort(p.positionNumber, numberingSystem, layout);
         return `#${escapeHtml(p.capNumber)} ${escapeHtml(p.name)} [${escapeHtml(role)}]${p.isLeftHanded ? ' (LH)' : ''}`;
       })
       .join(' &middot; ');
@@ -983,9 +997,15 @@ export function buildPrintablePlaySheetHtml(play, rosters, numberingSystem = 'eu
  * @param {object} play
  * @param {object} [rosters]
  * @param {'european'|'american'} [numberingSystem='european']
+ * @param {'6v6'|'6v5'|null} [numberingLayout=null]
  * @returns {{ ok: boolean, message?: string }}
  */
-export function openPrintablePlaySheet(play, rosters, numberingSystem = 'european') {
+export function openPrintablePlaySheet(
+  play,
+  rosters,
+  numberingSystem = 'european',
+  numberingLayout = null
+) {
   if (!play || !Array.isArray(play.phases) || play.phases.length === 0) {
     return { ok: false, message: 'Select a valid play with at least one phase before printing.' };
   }
@@ -1009,7 +1029,7 @@ export function openPrintablePlaySheet(play, rosters, numberingSystem = 'europea
   }
 
   try {
-    const html = buildPrintablePlaySheetHtml(play, rosters, numberingSystem);
+    const html = buildPrintablePlaySheetHtml(play, rosters, numberingSystem, numberingLayout);
     printWin.document.open();
     printWin.document.write(html);
     printWin.document.close();

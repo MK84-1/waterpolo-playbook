@@ -250,6 +250,7 @@ export function renderMovementInspector(el, state, actions) {
   const { phases, fromIdx, toIdx, fromPhase, toPhase } = getStepPair(state);
   const labelMode = state?.labelMode || 'positional';
   const numberingSystem = state?.numberingSystem === 'american' ? 'american' : 'european';
+  const numberingLayout = state?.numberingLayout === '6v5' ? '6v5' : '6v6';
   const activePhase = phases[state?.activePhaseIndex ?? 0] || toPhase;
 
   const { tokenMovements, ballMovement } = extractStepMovements(
@@ -257,7 +258,8 @@ export function renderMovementInspector(el, state, actions) {
     toPhase,
     state?.rosters,
     labelMode,
-    numberingSystem
+    numberingSystem,
+    numberingLayout
   );
   const allMovements = [
     ...(ballMovement ? [ballMovement] : []),
@@ -278,6 +280,7 @@ export function renderMovementInspector(el, state, actions) {
     toIdx,
     labelMode,
     numberingSystem,
+    numberingLayout,
     selectedKey,
     isolate,
     selectedDrawingId,

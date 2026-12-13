@@ -676,22 +676,24 @@ export function resolveRosterEntry(token, rosters) {
 }
 
 /**
- * Formats player cap primary, subscript & secondary labels for the requested labelMode & numberingSystem.
+ * Formats player cap primary, subscript & secondary labels for the requested labelMode, numberingSystem & layout.
  * @param {object} token
  * @param {'positional'|'cap_roster'|'ox'} [labelMode='positional']
  * @param {object} [rosters]
  * @param {'european'|'american'} [numberingSystem='european']
+ * @param {'6v6'|'6v5'} [numberingLayout='6v6']
  * @returns {{ primary: string, subscript: string, secondary: string }}
  */
 export function formatTokenLabel(
   token,
   labelMode = 'positional',
   rosters = null,
-  numberingSystem = 'european'
+  numberingSystem = 'european',
+  numberingLayout = '6v6'
 ) {
   if (!token) return { primary: '', subscript: '', secondary: '' };
 
-  const displayPos = mapPositionNumber(token.positionNumber, numberingSystem);
+  const displayPos = mapPositionNumber(token.positionNumber, numberingSystem, numberingLayout);
 
   if (labelMode === 'cap_roster') {
     const entry = resolveRosterEntry(token, rosters);
@@ -721,9 +723,9 @@ export function formatTokenLabel(
   };
 }
 
-function describeMovementToken(tok, rosters, labelMode, numberingSystem) {
-  const lbl = formatTokenLabel(tok, labelMode, rosters, numberingSystem);
-  const roleShort = getPositionRoleShort(tok.positionNumber, numberingSystem);
+function describeMovementToken(tok, rosters, labelMode, numberingSystem, numberingLayout = '6v6') {
+  const lbl = formatTokenLabel(tok, labelMode, rosters, numberingSystem, numberingLayout);
+  const roleShort = getPositionRoleShort(tok.positionNumber, numberingSystem, numberingLayout);
   const teamTag = tok.team === 'white' ? 'White' : 'Blue';
   if (labelMode === 'cap_roster') {
     return `${teamTag} #${lbl.primary}${lbl.secondary ? ' ' + lbl.secondary : ''}`;
@@ -741,6 +743,7 @@ function describeMovementToken(tok, rosters, labelMode, numberingSystem) {
  * @param {object|null} [rosters]
  * @param {'positional'|'cap_roster'|'ox'} [labelMode='positional']
  * @param {'european'|'american'} [numberingSystem='european']
+ * @param {'6v6'|'6v5'} [numberingLayout='6v6']
  * @returns {{ tokenMovements: Array<object>, ballMovement: object|null, drawings: Array<object> }}
  */
 export function extractStepMovements(
@@ -748,7 +751,8 @@ export function extractStepMovements(
   toPhase,
   rosters = null,
   labelMode = 'positional',
-  numberingSystem = 'european'
+  numberingSystem = 'european',
+  numberingLayout = '6v6'
 ) {
   const drawings = Array.isArray(toPhase?.drawings) ? toPhase.drawings : [];
   if (!fromPhase || !toPhase || fromPhase === toPhase) {
@@ -780,7 +784,7 @@ export function extractStepMovements(
       actionLabel = 'Swim with Ball';
     }
 
-    const lbl = formatTokenLabel(tokB, labelMode, rosters, numberingSystem);
+    const lbl = formatTokenLabel(tokB, labelMode, rosters, numberingSystem, numberingLayout);
     tokenMovements.push({
       key: tokB.id,
       kind: 'token',
@@ -790,8 +794,8 @@ export function extractStepMovements(
       primaryLabel: lbl.primary,
       subscriptLabel: lbl.subscript,
       secondaryLabel: lbl.secondary,
-      label: describeMovementToken(tokB, rosters, labelMode, numberingSystem),
-      roleShort: getPositionRoleShort(tokB.positionNumber, numberingSystem),
+      label: describeMovementToken(tokB, rosters, labelMode, numberingSystem, numberingLayout),
+      roleShort: getPositionRoleShort(tokB.positionNumber, numberingSystem, numberingLayout),
       from: { x: tokA.x, y: tokA.y, isExcluded: Boolean(tokA.isExcluded) },
       to: { x: tokB.x, y: tokB.y, isExcluded: Boolean(tokB.isExcluded) },
       distance: Math.round(dist * 10) / 10,
@@ -816,9 +820,11 @@ export function extractStepMovements(
       ? (toPhase.tokens || []).find((t) => t.id === ballB.holderTokenId)
       : null;
 
-    const fromName = tokFrom ? describeMovementToken(tokFrom, rosters, labelMode, numberingSystem) : 'Pool';
+    const fromName = tokFrom
+      ? describeMovementToken(tokFrom, rosters, labelMode, numberingSystem, numberingLayout)
+      : 'Pool';
     const toName = tokTo
-      ? describeMovementToken(tokTo, rosters, labelMode, numberingSystem)
+      ? describeMovementToken(tokTo, rosters, labelMode, numberingSystem, numberingLayout)
       : (ballB.y <= 3.5 && ballB.x >= 40 && ballB.x <= 60 ? 'Goal Shot' : 'Open Water');
 
     ballMovement = {
