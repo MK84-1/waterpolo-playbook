@@ -32,6 +32,11 @@ YouTube breakdowns (use the description/transcript where available). Treat forum
 unattributed blogs as leads to verify, not sources. Prefer plays you can confirm in at least
 two sources, or one authoritative one.
 
+## Current rules
+Attackers may now be inside 2m except within 1m of either goalpost (current World Aquatics
+rules). Flag material that relies on the old 2m offside rule and adapt it: a player no longer
+has to clear out of 2m. Prefer recent material where it exists.
+
 ## Writing the spec
 Follow `playbook-pipeline/PLAY_SPEC.md` exactly, one file per play in `private/specs/<slug>.md`:
 - `source_type: web`, `source`: every URL used, with author/organisation and date if shown.

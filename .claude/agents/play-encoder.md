@@ -32,6 +32,14 @@ a spec whose Open questions are unanswered; report it back instead.
 - Excluded player: place at the re-entry box (4, 4) with `isExcluded: true`, same player in
   every phase.
 
+## Current World Aquatics rules (override older sources)
+Under the current WA rules, attackers MAY be inside the 2m line, except within 1m of either
+goalpost. Older material (e.g. pre-change NTSC/ODP manuals) that makes wings or 2m players clear
+out of 2m after the ball moves, or between sequences, is outdated: keep that player deep
+(inside 2m, near the lane rope) instead, and say so in the cue if the source implied otherwise.
+No-go zone for attackers: within 1m of a post = x 37.5-47.5 or 52.5-62.5 with y < 3.33
+(1m = 5 x-units across, 3.33 y-units along).
+
 ## Numbering - critical
 `positionNumber` and token ids are CANONICAL = American: 0 GK, 1 LW, 2 LF, 3 Point,
 4 RF, 5 RW, 6 Centre. If the spec says `numbering_in_source: european`, convert with
@@ -72,7 +80,7 @@ write at the top of your working notes, and check every phase against it. If num
 2. Run `node playbook-pipeline/validate.mjs private/output/<batch-name>.json`. Fix every
    ERROR. Fix warnings unless there is a tactical reason (say which).
 3. Sanity-check geometry yourself: no two players on the same spot, nobody inside the goal,
-   no attacker inside 2m without the ball unless the play explicitly does so (offside),
+   no attacker within 1m of a goalpost (see the rules section above),
    movements start where the player was.
 4. Set each encoded spec's `status: encoded`.
 5. Report: file path, plays included, validator output, and any judgement calls you made

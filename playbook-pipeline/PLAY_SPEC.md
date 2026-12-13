@@ -52,6 +52,9 @@ unclear numbering. Empty list = nothing uncertain. A spec with open questions st
 
 ## Conventions
 
+- Current WA rules apply: attackers may be inside 2m except within 1m of either post.
+  Instructions in older sources to clear out of 2m are outdated; keep the player deep.
+
 - Attack is always White, defence Blue. Attack goes towards the top goal (y = 0).
 - If the source shows the defending team's play (e.g. a man-down set), it is still Blue's
   movements that matter, but White is set up as the attacking team on the top goal so that the
