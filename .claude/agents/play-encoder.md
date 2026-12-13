@@ -32,6 +32,18 @@ a spec whose Open questions are unanswered; report it back instead.
 - Excluded player: place at the re-entry box (4, 4) with `isExcluded: true`, same player in
   every phase.
 
+## Current World Aquatics rules (override older sources)
+World Aquatics Competition Regulations (Feb 2026), Part Six art. 8.2.8 and 20.4: the only
+offside zone is the GOAL AREA, from the goal line to the 2m line and 2m out from the outer
+edge of each goalpost (7.16m wide). An attacker may be inside the 2m line anywhere outside the
+Goal Area. Inside the Goal Area an attacker is legal only when behind the line of the ball
+(seen across the pool), and must leave it at once after passing or shooting from inside it.
+Older material (e.g. pre-change NTSC/ODP manuals) that makes wings or 2m players clear out of
+2m after the ball moves, or between sequences, is outdated: keep that player deep (inside 2m,
+near the lane rope) instead, and say so in the cue if the source implied otherwise.
+Goal Area in app coordinates: x 32.5-67.5 and y < 6.67 (1m = 5 x-units, 3.33 y-units).
+An attacker there must have a y greater than (further from goal than) the ball's y.
+
 ## Numbering - critical
 `positionNumber` and token ids are CANONICAL = American: 0 GK, 1 LW, 2 LF, 3 Point,
 4 RF, 5 RW, 6 Centre. If the spec says `numbering_in_source: european`, convert with
@@ -72,7 +84,7 @@ write at the top of your working notes, and check every phase against it. If num
 2. Run `node playbook-pipeline/validate.mjs private/output/<batch-name>.json`. Fix every
    ERROR. Fix warnings unless there is a tactical reason (say which).
 3. Sanity-check geometry yourself: no two players on the same spot, nobody inside the goal,
-   no attacker inside 2m without the ball unless the play explicitly does so (offside),
+   no attacker illegally in the Goal Area (see the rules section above),
    movements start where the player was.
 4. Set each encoded spec's `status: encoded`.
 5. Report: file path, plays included, validator output, and any judgement calls you made
